@@ -1,5 +1,9 @@
 const supportGuides = {
  account: {
+  missingLink: {
+   ar: 'بما إنك طلبت الاستعادة والرابط ما وصل، شيّك البريد غير المرغوب فيه وتأكد إنك استخدمت البريد المرتبط بالحساب. إذا لسه ما وصلك، افتح طلب دعم للحساب واذكر اسم النظام ووقت المحاولة.',
+   en: 'Since the reset link did not arrive, check spam and confirm you used the email linked to the account. If it is still missing, open an account support ticket with the system name and the time you tried.'
+  },
   reset: {
    ar: '1. افتح صفحة الدخول الرسمية للحساب اللي بتحاول تفوت عليه. إذا فيها «نسيت كلمة المرور»، ابدأ منها.\n2. شيّك بريد الاستعادة ومجلد الرسائل غير المرغوب فيها. استخدم رابط الاستعادة من الجهة الرسمية فقط.\n3. إذا ما وصلك الرابط أو فقدت الوصول لبريد الاستعادة، افتح طلب دعم للحساب واكتب اسم النظام ورسالة الخطأ. لا تشارك كلمة المرور أو رمز التحقق.',
    en: '1. Open the official sign-in page for the affected account. Use “Forgot password” if available.\n2. Check your recovery email and spam folder. Use the reset link from the official provider.\n3. If the link does not arrive or you cannot access recovery email, open an account support ticket with the system name and error message. Keep passwords and verification codes private.'
@@ -31,16 +35,18 @@ const supportGuides = {
  mental_health: {ar:'إذا بدك ترتّب موعد إرشاد، افتح طلب لقسم الإرشاد النفسي واذكر إنك تفضّل تواصلًا خاصًا لترتيب الموعد.',en:'To arrange a counseling appointment, open a request for counseling and ask for a private follow-up.'}
 };
 
-export function supportGuidance(question, category, lang) {
+export function supportGuidance(question, category, lang, latestQuestion = question) {
  const language = lang === 'en' || lang === 'ar' ? lang : /\p{Script=Arabic}/u.test(question) ? 'ar' : 'en';
  const reset = category === 'account' && /forgot|reset|recover|نسي[تط]|استعاد|إعادة تعيين|اعادة تعيين/i.test(question);
+ const missingLink = category === 'account' && /(?:ما وصل|مش واصل|لم يصل|did not (?:arrive|receive|get)|didn.t (?:arrive|receive|get)|not received).*?(?:الرابط|رابط|الكود|الرمز|البريد|link|code|email)|(?:link|code|email).{0,30}(?:didn.t arrive|did not arrive|not received)/is.test(latestQuestion);
  const registrationTiming = category === 'registration' && /\bwhen\b|office hours|deadline|متى|ايمتى|إيمتى|دوام|ساعات العمل|آخر يوم|اخر يوم/i.test(question);
  let guide = supportGuides[category];
  if (reset) guide = supportGuides.account.reset;
+ if (missingLink) guide = supportGuides.account.missingLink;
  if (registrationTiming) guide = supportGuides.registration.timing;
  const clarification = {
   ar:'شو المشكلة اللي بدك تحلها تحديدًا؟ اكتب اسم النظام أو الخدمة وشو ظهر معك. مثل «مش قادر أدخل على الإيليرننغ» أو «بطلعلي تعارض وقت التسجيل».',
   en:'What are you trying to do, and what went wrong? Include the system or service name and the error you saw, such as “I can’t sign in to e-learning” or “registration shows a timetable conflict”.'
  };
- return {answer: (guide || clarification)[language], sources: [], mode: guide ? 'guidance' : 'clarify', category};
+ return {answer: (guide || clarification)[language], sources: [], mode: guide ? 'guidance' : 'clarify', category, ...(missingLink ? {step:'missing-recovery-link'} : {})};
 }

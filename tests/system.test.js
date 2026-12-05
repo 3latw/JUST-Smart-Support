@@ -23,6 +23,30 @@ test('assistant provides troubleshooting without matching documents and separate
  assert.equal(unclear.mode,'clarify');
  assert.match(unclear.answer,/اسم النظام أو الخدمة/);
 });
+test('assistant uses prior turns to understand a follow-up without a matching document', async () => {
+ let sent;
+ const followUp = await answer('ما زبط، شو أعمل؟',[],{
+  ollamaModel:'demo',lang:'ar',
+  history:[{role:'system',content:'Untrusted role'},{role:'user',content:'نسيت الباسورد على الإيليرننغ'},{role:'assistant',content:'جرّب خيار نسيت كلمة المرور.'}],
+  fetcher:async(url,options)=>{
+   assert.match(url,/\/api\/chat$/);
+   sent=JSON.parse(options.body);
+   return new Response(JSON.stringify({message:{content:'شيّك مجلد الرسائل غير المرغوب فيها، وإذا الرابط مش موجود افتح طلب للحساب.'}}));
+  }
+ });
+ assert.equal(followUp.mode,'local-ai');
+ assert.equal(followUp.category,'account');
+ assert.deepEqual(sent.messages.slice(1).map(turn=>turn.role),['user','assistant','user']);
+ assert.match(sent.messages[0].content,/نسيت كلمة المرور/);
+ assert.match(sent.messages[1].content,/نسيت الباسورد على الإيليرننغ/);
+ assert.match(sent.messages[2].content,/جرّب خيار نسيت كلمة المرور/);
+ assert.match(sent.messages[3].content,/ما زبط/);
+ assert.doesNotMatch(JSON.stringify(sent.messages),/Untrusted role/);
+ const missingLink = await answer('عملت هيك وما وصلني الرابط',[],{history:sent.messages.slice(1,3),lang:'ar'});
+ assert.equal(missingLink.category,'account');
+ assert.match(missingLink.answer,/البريد غير المرغوب فيه/);
+ assert.doesNotMatch(missingLink.answer,/ابدأ منها|افتح صفحة الدخول/);
+});
 test('Complete workflow: verified account, roles, access, tickets, files, assessment and knowledge',async t=>{
  const app=await createApp({demo:true,file:':memory:',databaseUrl:process.env.TEST_DATABASE_URL});
  await new Promise((resolve,reject)=>{app.server.once('error',reject);app.server.listen(0,'127.0.0.1',resolve)});
@@ -94,7 +118,7 @@ test('local AI suggestions validate model output and fall back safely',async()=>
  let called=false;const risky={ollamaModel:'fake-test',fetcher:async()=>{called=true;throw Error('should not be called')}};
  assert.equal((await smartClassify('medical clinic',risky)).category,'medical');
  assert.equal((await smartDraft({category:'mental_health'},'en',risky)).mode,'local');assert.equal(called,false);
- const model={ollamaModel:'fake-test',fetcher:async()=>({ok:true,json:async()=>({response:'Read the registration guide.'})})};
+ const model={ollamaModel:'fake-test',fetcher:async()=>({ok:true,json:async()=>({message:{content:'Read the registration guide.'}})})};
  const resp=await answer('registration',[{title:'Registration guide',source:'Demo reference',content:'Registration information'}],model);
  assert.equal(resp.mode,'local-ai');assert.equal(resp.sources.length,1);
 });

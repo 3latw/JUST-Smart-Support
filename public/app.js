@@ -1,5 +1,7 @@
 const $=id=>document.getElementById(id);
 let showStudentId=false; let user=null,config={},view='home',lang=localStorage.getItem('lang')||'ar',eventSource=null,ticketCategory='general';
+const newChat=()=>({turns:[],pending:false,error:'',category:'general',refresh:null});
+let assistantChat=newChat();
 const tx=(ar,en)=>lang==='ar'?ar:en;
 const labels={registration:['التسجيل','Registration'],course:['المواد','Courses'],account:['الدعم التقني','Account / IT'],schedule:['الجدول','Schedule'],student_affairs:['شؤون الطلبة','Student affairs'],medical:['المركز الصحي','Medical'],mental_health:['الإرشاد النفسي','Counseling'],general:['عام','General'],open:['مفتوح','Open'],in_progress:['قيد المعالجة','In progress'],closed:['مغلق','Closed'],low:['منخفضة','Low'],normal:['عادية','Normal'],high:['عالية','High'],requested:['مطلوب','Requested'],approved:['مقبول','Approved'],declined:['مرفوض','Declined']};
 const label=k=>labels[k]?.[lang==='ar'?0:1]||k;
@@ -17,7 +19,7 @@ function date(v){return new Date(v).toLocaleString(lang==='ar'?'ar-JO':'en-GB',{
 function updateChrome(){document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';$('language').textContent=lang==='ar'?'EN':'ع';$('subtitle').textContent=tx('منصة دعم الطلاب','Student support portal');$('logout').textContent=tx('خروج','Sign out');$('logout').classList.toggle('hidden',!user);document.body.classList.toggle('dark',localStorage.getItem('theme')==='dark')}
 $('language').onclick=()=>{lang=lang==='ar'?'en':'ar';localStorage.setItem('lang',lang);render()};
 $('theme').onclick=()=>{localStorage.setItem('theme',document.body.classList.contains('dark')?'light':'dark');updateChrome()};
-$('logout').onclick=async()=>{await api('/logout',{});user=null;eventSource?.close();view='home';render()};
+$('logout').onclick=async()=>{await api('/logout',{});user=null;assistantChat=newChat();eventSource?.close();view='home';render()};
 function authScreen(mode='login',email='',demoCode=''){
  updateChrome();const box=panel();let auth;
  if(mode==='login'){
@@ -48,31 +50,81 @@ const screens={
   const tickets=await api('/tickets');return el('div',{},el('section',{class:'hero'},el('div',{class:'eyebrow'},'SMART STUDENT SUPPORT'),el('h1',{},tx('كيف بنقدر نساعدك اليوم؟','How can we help you today?')),p(tx('ابدأ بسؤال المساعد، أو تواصل مع فريق الدعم.','Start with the assistant or contact the support team.')),el('div',{class:'actions'},btn(tx('✦ اسأل المساعد','✦ Ask the assistant'),()=>{view='assistant';render()}),btn(tx('طلب دعم جديد','New support ticket'),()=>{view='new';render()},'secondary'))),el('div',{class:'stats'},...[[tx('كل الطلبات','All requests'),tickets.length],[tx('قيد المتابعة','Active'),tickets.filter(t=>t.status!=='closed').length],[tx('تم الحل','Resolved'),tickets.filter(t=>t.status==='closed').length]].map(([l,v])=>el('div',{class:'stat'},el('strong',{},v),p(l,'muted')))),panel(el('h2',{},tx('آخر الطلبات','Recent requests')),...(tickets.length?tickets.slice(0,3).map(t=>el('div',{class:'list-item'},el('strong',{},t.title),' · ',el('span',{class:'tag '+t.status},label(t.status)))):[p(tx('لا يوجد طلبات بعد.','No requests yet.'),'empty')])));
  },
  async assistant(){
-  const result=el('div',{'aria-live':'polite'});
-  let category='general';
-  const sourceLabels={
-   'local-ai':tx('إجابة من المصدر عبر Ollama','Source answer via Ollama'),
-   ai:tx('إجابة من المصدر','Answer from source'),
-   retrieval:tx('مقتطف من المصدر','Source excerpt'),
-   guidance:tx('خطوات عامة','General troubleshooting'),
-   clarify:tx('تفاصيل إضافية','More detail needed')
-  };
-  const ask=form([field(tx('سؤالك','Your question'),'question','textarea',{required:true,maxlength:1000})],tx('اسأل','Ask'),async(data,status)=>{
-   result.replaceChildren();
-   status.replaceChildren(p(tx('جاري تحضير الجواب…','Preparing your answer…'),'muted'));
-   const response=await api('/assistant',{...data,lang});
-   category=response.category || 'general';
+  const chat=assistantChat;
+  const messages=el('div',{class:'assistant-messages',role:'log','aria-label':tx('المحادثة','Conversation'),tabindex:0});
+  const status=el('div',{class:'assistant-status',role:'status'});
+  const input=el('textarea',{class:'assistant-input',name:'question',rows:2,maxlength:1000,required:true,dir:'auto',placeholder:tx('اكتب رسالتك…','Write a message…'),'aria-label':tx('رسالتك','Your message')});
+  const send=el('button',{type:'submit'},tx('إرسال','Send'));
+  const composer=el('form',{class:'assistant-composer'},input,send);
+  const reset=btn(tx('محادثة جديدة','New chat'),()=>{assistantChat=newChat();render()},'secondary');
+
+  function bubble(turn){
+   const isUser=turn.role==='user';
+   const sources=turn.sources?.length ? el('details',{class:'assistant-sources'},
+    el('summary',{},tx('المصادر','Sources')),
+    ...turn.sources.map(source=>el('div',{class:'list-item'},el('strong',{},source.title),p(source.source,'muted'),p(source.excerpt)))) : null;
+   return el('article',{class:'assistant-bubble '+(isUser?'from-user':'from-assistant')},
+    el('strong',{},isUser?tx('أنت','You'):tx('المساعد','Assistant')),el('p',{dir:'auto'},turn.content),sources);
+  }
+
+  let rendered=0;
+  const welcome=bubble({role:'assistant',content:tx('أهلًا! كيف بقدر أساعدك اليوم؟','Hi! How can I help you today?')});
+  function refresh(){
+   if (!chat.turns.length) messages.replaceChildren(welcome);
+   else {
+    welcome.remove();
+    messages.append(...chat.turns.slice(rendered).map(bubble));
+   }
+   rendered=chat.turns.length;
+   send.disabled=chat.pending;
+   reset.disabled=chat.pending;
    status.replaceChildren();
-   result.replaceChildren(
-    el('div',{class:'result'},response.answer),
-    el('span',{class:'tag'},sourceLabels[response.mode] || sourceLabels.retrieval),
-    ...response.sources.map(source=>el('div',{class:'list-item'},el('strong',{},source.title),p(source.source,'muted'),p(source.excerpt)))
-   );
+   if (chat.pending) status.append(p(tx('المساعد بكتب…','Assistant is typing…'),'muted'));
+   if (chat.error) status.append(p(chat.error,'error'),btn(tx('إعادة المحاولة','Retry'),respond,'secondary'));
+   requestAnimationFrame(()=>{messages.scrollTop=messages.scrollHeight});
+  }
+
+  async function respond(){
+   if (chat.pending) return;
+   chat.pending=true;
+   chat.error='';
+   chat.refresh?.();
+   try {
+    const latest=chat.turns.at(-1);
+    const history=chat.turns.slice(-7,-1).map(({role,content})=>({role,content}));
+    const response=await api('/assistant',{question:latest.content,history,lang});
+    chat.category=response.category || 'general';
+    chat.turns.push({role:'assistant',content:response.answer,sources:response.sources});
+   } catch {
+    chat.error=tx('تعذّر جلب الرد. جرّب مرة ثانية.','Could not get a reply. Please try again.');
+   } finally {
+    chat.pending=false;
+    chat.refresh?.();
+   }
+  }
+
+  composer.addEventListener('submit',event=>{
+   event.preventDefault();
+   const content=input.value.trim();
+   if (!content || chat.pending) return;
+   chat.turns.push({role:'user',content});
+   input.value='';
+   input.focus();
+   respond();
   });
-  const openTicket=()=>{ticketCategory=category;view='new';render()};
-  return panel(el('h2',{},tx('المساعد الجامعي الذكي','University AI assistant')),
-   p(tx('اكتب المشكلة واسم النظام أو الخدمة. لا تكتب معلومات شخصية أو صحية.','Describe the problem and name the system or service. Do not include personal or health information.'),'muted'),
-   ask,result,btn(tx('لسّه بدك مساعدة؟ افتح طلب دعم','Still need help? Open a support ticket'),openTicket,'secondary'));
+  input.addEventListener('keydown',event=>{
+   if (event.key==='Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    composer.requestSubmit();
+   }
+  });
+  chat.refresh=refresh;
+  refresh();
+  const openTicket=()=>{ticketCategory=chat.category;view='new';render()};
+  return panel(el('div',{class:'assistant-heading'},el('h2',{},tx('المساعد الجامعي','University assistant')),reset),
+   messages,status,composer,
+   el('div',{class:'assistant-footer'},p(tx('لا تشارك كلمات المرور أو المعلومات الشخصية.','Keep passwords and personal information private.'),'muted'),
+    btn(tx('افتح طلب دعم','Open a support ticket'),openTicket,'secondary')));
  },
  async new(){const category=ticketCategory;ticketCategory='general';const suggestion=el('div');const f=form([field(tx('عنوان المشكلة','Title'),'title','text',{required:true,maxlength:150}),field(tx('وصف المشكلة','Description'),'description','textarea',{required:true,maxlength:5000}),dropdown(tx('القسم','Category'),'category',config.categories,category),dropdown(tx('الأولوية','Priority'),'priority',['low','normal','high'],'normal'),field(tx('المرفقات (ملفان، 3MB لكل واحد)','Attachments (two, 3MB each)'),'files','file',{multiple:true,accept:'image/png,image/jpeg,application/pdf,text/plain'})],tx('إرسال الطلب','Submit ticket'),async(data,status,form)=>{const files=await Promise.all([...form.elements.files.files].map(downloadFile));await api('/tickets',{...data,files});view='tickets';render()});return panel(el('h2',{},tx('إنشاء طلب دعم','Create support ticket')),p(tx('اقتراح التصنيف لا يستبدل مراجعة الإنسان؛ يمكنك اختيار القسم والأولوية.','Suggestions require human review; you can choose the category and priority.'),'muted'),btn(tx('✦ اقتراح القسم والأولوية','✦ Suggest category & priority'),async()=>{try{const r=await api('/classify',{text:f.elements.title.value+' '+f.elements.description.value});f.elements.category.value=r.category;f.elements.priority.value=r.priority;message(suggestion,label(r.category)+' · '+label(r.priority),true)}catch(e){message(suggestion,e.message)}},'secondary'),suggestion,f)},
  async tickets(){const all=await api('/tickets');const list=el('div');const search=el('input',{placeholder:tx('ابحث بعنوان أو قسم','Search title or category'),'aria-label':'Search tickets'});const filter=el('select',{'aria-label':'Filter status'},['all','open','in_progress','closed'].map(k=>el('option',{value:k},k==='all'?tx('الكل','All'):label(k))));const update=()=>{const filtered=all.filter(t=>(filter.value==='all'||t.status===filter.value)&&(t.title+' '+label(t.category)).toLowerCase().includes(search.value.toLowerCase()));list.replaceChildren(...(filtered.length?filtered.map(ticketCard):[p(tx('لا يوجد طلبات','No tickets'),'empty')]))};search.addEventListener('input',update);filter.addEventListener('change',update);update();return panel(el('div',{class:'row'},el('h2',{class:'flex'},tx('طلبات الدعم','Support tickets')),btn(tx('تحديث','Refresh'),()=>render(),'secondary'),user.role!=='student'?btn(showStudentId?tx('إخفاء الرقم الجامعي','Hide university ID'):tx('إظهار الرقم الجامعي','Show university ID'),()=>{showStudentId=!showStudentId;render()},'secondary'):null),el('div',{class:'formrow'},search,filter),list)},

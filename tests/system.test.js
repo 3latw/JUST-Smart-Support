@@ -72,6 +72,20 @@ test('assistant understands colloquial university issues and advances past attem
  assert.match(still.answer,/جهاز ثاني/);
  assert.doesNotMatch(still.answer,/جرّب نافذة خاصة/);
 });
+test('assistant recognizes implied e-learning passwords in colloquial questions', async () => {
+ for (const question of ['والايليرنغ ناسي كلمته','والايليرننغ ناسي كلمته','ناسي كلمة الايليرنينج','نسيان باسورد مودل']) {
+  const response = await answer(question,[]);
+  assert.equal(response.category,'account',question);
+  assert.equal(response.mode,'guidance');
+  assert.match(response.answer,/الإيليرننغ/);
+  assert.match(response.answer,/نسيت كلمة المرور/);
+ }
+ const followUp = await answer('ناسي كلمته',[],{history:[{role:'user',content:'بدي أفوت عالإيليرننغ'}]});
+ assert.equal(followUp.category,'account');
+ assert.match(followUp.answer,/نسيت كلمة المرور/);
+ const ambiguous = await answer('ناسي كلمته',[]);
+ assert.equal(ambiguous.mode,'clarify');
+});
 test('Complete workflow: verified account, roles, access, tickets, files, assessment and knowledge',async t=>{
  const app=await createApp({demo:true,file:':memory:',databaseUrl:process.env.TEST_DATABASE_URL});
  await new Promise((resolve,reject)=>{app.server.once('error',reject);app.server.listen(0,'127.0.0.1',resolve)});

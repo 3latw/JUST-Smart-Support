@@ -12,6 +12,10 @@ const supportGuides = {
    ar: 'بما إنك طلبت الاستعادة والرابط ما وصل، شيّك البريد غير المرغوب فيه وتأكد إنك استخدمت البريد المرتبط بالحساب. إذا لسه ما وصلك، افتح طلب دعم للحساب واذكر اسم النظام ووقت المحاولة.',
    en: 'Since the reset link did not arrive, check spam and confirm you used the email linked to the account. If it is still missing, open an account support ticket with the system name and the time you tried.'
   },
+  learningPasswordReset: {
+   ar:'إذا ناسي كلمة مرور الإيليرننغ، افتح صفحة الدخول الرسمية وشوف إذا فيها «نسيت كلمة المرور». إذا الإيليرننغ بيدخّلك بنفس حساب الجامعة، استرجع كلمة مرور حساب الجامعة من صفحته الرسمية. وإذا ما لقيت خيار الاستعادة أو ما وصلك الرابط، افتح طلب دعم للحساب واذكر إنه خاص بالإيليرننغ.',
+   en:'Open the official e-learning sign-in page and look for “Forgot password.” If the platform uses your university account, recover that account through its official sign-in page. If recovery is unavailable or the link never arrives, open an account support ticket and mention e-learning.'
+  },
   reset: {
    ar: '1. افتح صفحة الدخول الرسمية للحساب اللي بتحاول تفوت عليه. إذا فيها «نسيت كلمة المرور»، ابدأ منها.\n2. شيّك بريد الاستعادة ومجلد الرسائل غير المرغوب فيها. استخدم رابط الاستعادة من الجهة الرسمية فقط.\n3. إذا ما وصلك الرابط أو فقدت الوصول لبريد الاستعادة، افتح طلب دعم للحساب واكتب اسم النظام ورسالة الخطأ. لا تشارك كلمة المرور أو رمز التحقق.',
    en: '1. Open the official sign-in page for the affected account. Use “Forgot password” if available.\n2. Check your recovery email and spam folder. Use the reset link from the official provider.\n3. If the link does not arrive or you cannot access recovery email, open an account support ticket with the system name and error message. Keep passwords and verification codes private.'
@@ -58,7 +62,11 @@ const full = /فل(?!\p{L})|ممتل|مسكر|مغلق|\bfull\b|closed|no seats/
 const allFull = /(?:كلهم|كلهن|كل[ -]?(?:ال)?شعب|الباقي).{0,18}(?:فل|ممتل|مسكر)|(?:ما في|مفيش|مافي) (?:ولا )?(?:شعبه|شعب) (?:فاضي|متاح)|all (?:of them|sections|the other sections).{0,18}full/;
 const recoveryMissing = /(?:ما وصل|مش واصل|لم يصل|did not (?:arrive|receive|get)|didn.t (?:arrive|receive|get)|not received).*?(?:الرابط|رابط|الكود|الرمز|البريد|link|code|email)|(?:link|code|email).{0,30}(?:didn.t arrive|did not arrive|not received)/i;
 const accessProblem = /(?:مش|ما) (?:قادر )?(?:بفتح|بقدر افوت|افوت|بدخل)|\b(?:sign[ -]?in|log[ -]?in)\b|صلاحيات|access denied|403/;
-const learningPlatform = /(?:اي?ل[ -]?ي?ر[ -]?ن+[ -]?[نغج]+|مودل|moodle|e[ -]?learn(?:ing)?)/;
+const learningPlatform = /(?:اي?ل[ -]?ي?[ -]?ر[ -]?ن+[ -]?(?:ي?ن)?[نغجق]+|التعلم الالكتروني|مودل|moodle|e[ -]?learn(?:ing)?)/;
+const forgot = /نسيت|نسينا|ناسي|نسيان|نسي |\bforgot\b|\breset\b|\brecover\b|استعاد|اعاده تعيين/;
+const passwordMention = /كلمه (?:المرور|السر)|كلمه مرور|رمز الدخول|باس[ -]?ورد|\bpassword\b/;
+const impliedPassword = /(?:^|[^\p{L}])كلمت(?:ه|ها|ي|و)(?!\p{L})/u;
+const accountContext = /حساب|بوابه|بريد جامعي|account|portal/;
 const stillFailing = /نفس (?:الاشي|المشكله|الخطا|الايرور)|ما زبط|ما اشتغل|لس[اه].{0,15}(?:نفس|ما |مش )|still.{0,18}(?:same|not|fail|won.t)|same error/;
 const privateWindow = /نافذه خاصه|تصفح خفي|private (?:window|browsing)|incognito/;
 
@@ -69,6 +77,13 @@ export function interpretSupportTurn(question,previousQuestion='',previousReply=
  if (section.test(current) && full.test(current)) return {category:'registration',step:'sectionFull'};
  if (/\b403\b|\baccess denied\b/.test(current)) return {category:'account',step:'forbidden'};
  if (recoveryMissing.test(current)) return {category:'account',step:'missingLink'};
+ const isLearning = learningPlatform.test(current) || learningPlatform.test(previous);
+ const isAccount = isLearning || accountContext.test(current) || accountContext.test(previous);
+ const wordAfterPassword = current.match(/(?:^|[^\p{L}])كلمه\s+(\S+)/u)?.[1] || '';
+ const namedPassword = learningPlatform.test(wordAfterPassword) || accountContext.test(wordAfterPassword);
+ if (forgot.test(current) && (passwordMention.test(current) || namedPassword || (isAccount && impliedPassword.test(current)))) {
+  return {category:'account',step:isLearning ? 'learningPasswordReset' : 'reset'};
+ }
  if (stillFailing.test(current) && !section.test(current) && privateWindow.test(normalizeDialect(previousReply))) return {category:'account',step:'privateWindowFailed'};
  if (learningPlatform.test(current) && accessProblem.test(current)) return {category:'account'};
  if (section.test(current) && /سجل|تسجيل|اضاف|enroll|register/.test(current)) return {category:'registration'};
@@ -77,7 +92,7 @@ export function interpretSupportTurn(question,previousQuestion='',previousReply=
 
 export function supportGuidance(question, category, lang, latestQuestion = question, step) {
  const language = lang === 'en' || lang === 'ar' ? lang : /\p{Script=Arabic}/u.test(question) ? 'ar' : 'en';
- const reset = category === 'account' && /forgot|reset|recover|نسي[تط]|استعاد|إعادة تعيين|اعادة تعيين/i.test(question);
+ const reset = category === 'account' && forgot.test(normalizeDialect(question));
  const missingLink = category === 'account' && recoveryMissing.test(latestQuestion);
  const registrationTiming = category === 'registration' && /\bwhen\b|office hours|deadline|متى|ايمتى|إيمتى|دوام|ساعات العمل|آخر يوم|اخر يوم/i.test(question);
  let guide = supportGuides[category];

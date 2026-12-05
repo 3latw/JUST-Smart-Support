@@ -47,6 +47,31 @@ test('assistant uses prior turns to understand a follow-up without a matching do
  assert.match(missingLink.answer,/البريد غير المرغوب فيه/);
  assert.doesNotMatch(missingLink.answer,/ابدأ منها|افتح صفحة الدخول/);
 });
+test('assistant understands colloquial university issues and advances past attempted steps', async () => {
+ const full = await answer('سجلت مادة وبطلعلي الشعبه مسكره شو اسوي؟',[]);
+ assert.equal(full.category,'registration');
+ assert.match(full.answer,/شعبة ثانية/);
+
+ const followUp = await answer('كلهم فل',[],{history:[
+  {role:'user',content:'الشعبة اللي بدي اسجلها ممتلئة'},
+  {role:'assistant',content:'شيك إذا في شعبة ثانية فيها مقاعد.'}
+ ]});
+ assert.equal(followUp.category,'registration');
+ assert.match(followUp.answer,/قائمة انتظار|يفتحوا مقعد/);
+ assert.doesNotMatch(followUp.answer,/شوف إذا في شعبة ثانية/);
+
+ const access = await answer('ما بفتح معي ع تلفوني وبكتب ايرور 403',[]);
+ assert.equal(access.category,'account');
+ assert.match(access.answer,/خطأ 403/);
+
+ const still = await answer('طيب حكيتلك جربتها ولسه نفس الاشي',[],{history:[
+  {role:'user',content:'مش قادر أفوت عالايلرننج'},
+  {role:'assistant',content:'جرّب نافذة خاصة.'}
+ ]});
+ assert.equal(still.category,'account');
+ assert.match(still.answer,/جهاز ثاني/);
+ assert.doesNotMatch(still.answer,/جرّب نافذة خاصة/);
+});
 test('Complete workflow: verified account, roles, access, tickets, files, assessment and knowledge',async t=>{
  const app=await createApp({demo:true,file:':memory:',databaseUrl:process.env.TEST_DATABASE_URL});
  await new Promise((resolve,reject)=>{app.server.once('error',reject);app.server.listen(0,'127.0.0.1',resolve)});

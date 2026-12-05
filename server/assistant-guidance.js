@@ -1,5 +1,13 @@
 const supportGuides = {
  account: {
+  forbidden: {
+   ar:'خطأ 403 يعني إن الصفحة رفضت وصولك. إذا بيفتح من جهاز ثاني، جرّب تفتح نفس الرابط من متصفح ثاني على تلفونك وتأكد إنك داخل بالحساب الجامعي الصحيح. إذا ظل 403، ابعث للدعم اسم النظام ورقم الخطأ والجهاز اللي ظهر عليه.',
+   en:'A 403 means access to the page was denied. If it opens on another device, try the same link in another browser on your phone and confirm you are signed into the right university account. If 403 persists, send support the system name, error code, and affected device.'
+  },
+  privateWindowFailed: {
+   ar:'بما إن النافذة الخاصة ما فرقت، جرّب تفتح نفس النظام من جهاز ثاني حتى نعرف إذا المشكلة على جهاز واحد. إذا تكرر نفس الخطأ على الجهاز الثاني، افتح طلب دعم واكتب اسم النظام ونص الخطأ اللي ظهر.',
+   en:'Since a private window did not help, try the same system on another device to see whether the issue is device-specific. If the same error appears there, open a support ticket with the system name and exact error.'
+  },
   missingLink: {
    ar: 'بما إنك طلبت الاستعادة والرابط ما وصل، شيّك البريد غير المرغوب فيه وتأكد إنك استخدمت البريد المرتبط بالحساب. إذا لسه ما وصلك، افتح طلب دعم للحساب واذكر اسم النظام ووقت المحاولة.',
    en: 'Since the reset link did not arrive, check spam and confirm you used the email linked to the account. If it is still missing, open an account support ticket with the system name and the time you tried.'
@@ -12,6 +20,14 @@ const supportGuides = {
   en: '1. Check that you are on the correct official sign-in page and try a private browser window.\n2. If the error is about your password, use password recovery if available.\n3. If it persists, open an account support ticket with the system name and error message. Keep passwords and verification codes private.'
  },
  registration: {
+  sectionFull: {
+   ar:'واضح إن المشكلة بالشعبة نفسها. شوف إذا في شعبة ثانية لنفس المادة بتناسب جدولك. إذا ما في، ارفع طلب لقسم التسجيل وحط رمز المادة ورقم الشعبة، واسأل عن البدائل المتاحة.',
+   en:'The issue is the section capacity or availability. Check whether another section of the same course fits your schedule. If none does, contact registration with the course and section codes and ask about available alternatives.'
+  },
+  allSectionsFull: {
+   ar:'بما إن باقي الشعب كمان ممتلئة، ارفع طلب لقسم التسجيل. اكتب رمز المادة وأرقام الشعب اللي فحصتها، واسأل إذا في قائمة انتظار أو إذا ممكن يفتحوا مقعد. إذا موعد التسجيل قريب، اكتبه بالطلب.',
+   en:'Since the other sections are full too, contact registration. Include the course code and the sections you checked, and ask about a waitlist or a seat opening. Mention the registration deadline if one is approaching.'
+  },
   timing: {
    ar: 'لدوام مكتب التسجيل أو موعد فتح وإغلاق التسجيل، راجع الإعلان الرسمي أو التقويم للفصل الحالي. إذا ما لقيت الموعد، افتح طلب لقسم التسجيل وحدّد أي فصل تقصد وهل بتسأل عن دوام المكتب أو فترة تسجيل المواد.',
    en: 'For office hours or the opening and closing dates of registration, check the official announcement or calendar for the current term. If the timing is missing, open a registration ticket and specify the term and whether you mean office hours or course registration.'
@@ -35,18 +51,44 @@ const supportGuides = {
  mental_health: {ar:'إذا بدك ترتّب موعد إرشاد، افتح طلب لقسم الإرشاد النفسي واذكر إنك تفضّل تواصلًا خاصًا لترتيب الموعد.',en:'To arrange a counseling appointment, open a request for counseling and ask for a private follow-up.'}
 };
 
-export function supportGuidance(question, category, lang, latestQuestion = question) {
+const normalizeDialect = text => text.toLowerCase().normalize('NFKC')
+ .replace(/[\u064b-\u065f\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+const section = /شعب|سكشن|مقعد|section|seat/;
+const full = /فل(?!\p{L})|ممتل|مسكر|مغلق|\bfull\b|closed|no seats/u;
+const allFull = /(?:كلهم|كلهن|كل[ -]?(?:ال)?شعب|الباقي).{0,18}(?:فل|ممتل|مسكر)|(?:ما في|مفيش|مافي) (?:ولا )?(?:شعبه|شعب) (?:فاضي|متاح)|all (?:of them|sections|the other sections).{0,18}full/;
+const recoveryMissing = /(?:ما وصل|مش واصل|لم يصل|did not (?:arrive|receive|get)|didn.t (?:arrive|receive|get)|not received).*?(?:الرابط|رابط|الكود|الرمز|البريد|link|code|email)|(?:link|code|email).{0,30}(?:didn.t arrive|did not arrive|not received)/i;
+const accessProblem = /(?:مش|ما) (?:قادر )?(?:بفتح|بقدر افوت|افوت|بدخل)|\b(?:sign[ -]?in|log[ -]?in)\b|صلاحيات|access denied|403/;
+const learningPlatform = /(?:اي?ل[ -]?ي?ر[ -]?ن+[ -]?[نغج]+|مودل|moodle|e[ -]?learn(?:ing)?)/;
+const stillFailing = /نفس (?:الاشي|المشكله|الخطا|الايرور)|ما زبط|ما اشتغل|لس[اه].{0,15}(?:نفس|ما |مش )|still.{0,18}(?:same|not|fail|won.t)|same error/;
+const privateWindow = /نافذه خاصه|تصفح خفي|private (?:window|browsing)|incognito/;
+
+export function interpretSupportTurn(question,previousQuestion='',previousReply='') {
+ const current = normalizeDialect(question);
+ const previous = normalizeDialect(previousQuestion);
+ if (allFull.test(current) && (section.test(current) || section.test(previous))) return {category:'registration', step:'allSectionsFull'};
+ if (section.test(current) && full.test(current)) return {category:'registration',step:'sectionFull'};
+ if (/\b403\b|\baccess denied\b/.test(current)) return {category:'account',step:'forbidden'};
+ if (recoveryMissing.test(current)) return {category:'account',step:'missingLink'};
+ if (stillFailing.test(current) && !section.test(current) && privateWindow.test(normalizeDialect(previousReply))) return {category:'account',step:'privateWindowFailed'};
+ if (learningPlatform.test(current) && accessProblem.test(current)) return {category:'account'};
+ if (section.test(current) && /سجل|تسجيل|اضاف|enroll|register/.test(current)) return {category:'registration'};
+ return null;
+}
+
+export function supportGuidance(question, category, lang, latestQuestion = question, step) {
  const language = lang === 'en' || lang === 'ar' ? lang : /\p{Script=Arabic}/u.test(question) ? 'ar' : 'en';
  const reset = category === 'account' && /forgot|reset|recover|نسي[تط]|استعاد|إعادة تعيين|اعادة تعيين/i.test(question);
- const missingLink = category === 'account' && /(?:ما وصل|مش واصل|لم يصل|did not (?:arrive|receive|get)|didn.t (?:arrive|receive|get)|not received).*?(?:الرابط|رابط|الكود|الرمز|البريد|link|code|email)|(?:link|code|email).{0,30}(?:didn.t arrive|did not arrive|not received)/is.test(latestQuestion);
+ const missingLink = category === 'account' && recoveryMissing.test(latestQuestion);
  const registrationTiming = category === 'registration' && /\bwhen\b|office hours|deadline|متى|ايمتى|إيمتى|دوام|ساعات العمل|آخر يوم|اخر يوم/i.test(question);
  let guide = supportGuides[category];
  if (reset) guide = supportGuides.account.reset;
  if (missingLink) guide = supportGuides.account.missingLink;
  if (registrationTiming) guide = supportGuides.registration.timing;
+ const specificGuide = step && supportGuides[category]?.[step];
+ if (specificGuide) guide = specificGuide;
  const clarification = {
   ar:'شو المشكلة اللي بدك تحلها تحديدًا؟ اكتب اسم النظام أو الخدمة وشو ظهر معك. مثل «مش قادر أدخل على الإيليرننغ» أو «بطلعلي تعارض وقت التسجيل».',
   en:'What are you trying to do, and what went wrong? Include the system or service name and the error you saw, such as “I can’t sign in to e-learning” or “registration shows a timetable conflict”.'
  };
- return {answer: (guide || clarification)[language], sources: [], mode: guide ? 'guidance' : 'clarify', category, ...(missingLink ? {step:'missing-recovery-link'} : {})};
+ return {answer: (guide || clarification)[language], sources: [], mode: guide ? 'guidance' : 'clarify', category};
 }

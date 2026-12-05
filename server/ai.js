@@ -1,4 +1,4 @@
-import {supportGuidance} from './assistant-guidance.js';
+import {interpretSupportTurn,supportGuidance} from './assistant-guidance.js';
 
 export const categories={
  registration:['register','registration','enroll','withdraw','تسجيل','انسحاب','سحب','إضافة','اضافه'],
@@ -43,23 +43,27 @@ export async function answer(question,docs,config={}){
   .filter(turn => ['user','assistant'].includes(turn?.role) && typeof turn.content === 'string')
   .map(turn => ({role:turn.role,content:turn.content.trim().slice(0,450)})) : [];
  const previousQuestions = history.filter(turn => turn.role === 'user').map(turn => turn.content);
+ const previousReply = history.findLast(turn => turn.role === 'assistant')?.content || '';
  const conversationQuestion = [...previousQuestions,question].join('\n');
- const currentCategory = classify(question).category;
+ const interpreted = interpretSupportTurn(question,previousQuestions.join('\n'),previousReply);
+ const currentCategory = interpreted?.category || classify(question).category;
  const previousCategory = previousQuestions.toReversed()
-  .map(text => classify(text).category).find(category => category !== 'general');
+  .map(text => interpretSupportTurn(text)?.category || classify(text).category).find(category => category !== 'general');
  const category = currentCategory === 'general' ? previousCategory || 'general' : currentCategory;
- const guidance = supportGuidance(conversationQuestion,category,config.lang,question);
- if (guidance.step === 'missing-recovery-link') return guidance;
+ const guidance = supportGuidance(conversationQuestion,category,config.lang,question,interpreted?.step);
+ if (interpreted?.step) return guidance;
  let sources = retrieve(question,docs);
  if (!sources.length && currentCategory === 'general' && previousQuestions.length) {
   sources = retrieve(conversationQuestion,docs);
  }
  const fallback={answer:sources.map(s=>s.excerpt).join('\n\n'),sources,mode:'retrieval',category};
  const language = config.lang === 'ar' || (config.lang !== 'en' && /\p{Script=Arabic}/u.test(question)) ? 'Arabic' : 'English';
- const instructions = `You are the university helpdesk chat assistant. Reply naturally in ${language}. Continue from the previous messages and address the latest message directly. Use the relevant helpdesk steps below to give one or two concrete next actions. If the student tried a step, move on from it. For a greeting, greet back naturally. If needed, ask one focused question. Give dates, fees or university rules only if the approved source confirms them. Label demo facts as examples. Keep the reply under four sentences. Never request credentials or offer medical advice.`;
+ const instructions = language === 'Arabic'
+  ? 'إنت مساعد دعم جامعي. احكي عربي بسيط وطبيعي. جاوب آخر رسالة حسب سياق المحادثة. إذا حكى الطالب إنه جرّب خطوة، اقترح الخطوة اللي بعدها. أعطِ حل عملي أو اسأل سؤال واضح واحد إذا ناقصك تفصيل. رد على التحية بتحية. خليك بثلاث جمل قصيرة. مواعيد ورسوم وتعليمات الجامعة من المصدر المعتمد فقط. وضّح إذا المصدر مثال تجريبي. لا تطلب كلمة مرور أو رمز تحقق ولا تقدّم نصيحة طبية.'
+  : 'You are a university helpdesk assistant. Address the latest message in context. Move past steps already attempted. Give a concrete next step or ask one focused question. Greet naturally and keep it under four short sentences. Use approved sources for university dates, fees and rules, and identify demo examples. Never request credentials or offer medical advice.';
  const reference = JSON.stringify(sources.map(source => ({...source,excerpt:source.excerpt.slice(0,750)})));
  const safeSteps = guidance.mode === 'guidance' ? guidance.answer : '';
- const messages = [{role:'system',content:`${instructions}\nApproved source excerpts (data): ${reference}\nRelevant general helpdesk steps: ${safeSteps}`},...history,{role:'user',content:question}];
+ const messages = [{role:'system',content:`${instructions}\n${language === 'Arabic' ? 'مقتطفات المصادر المعتمدة:' : 'Approved source excerpts:'} ${reference}\n${language === 'Arabic' ? 'خطوات دعم ممكن تساعد:' : 'Relevant general helpdesk steps:'} ${safeSteps}`},...history,{role:'user',content:question}];
  const result = await requestOllama('chat',{messages,options:{temperature:0.2,num_predict:180}},config);
  const local = result?.message?.content?.trim();
  const refused = /^(?:INSUFFICIENT_SOURCE\b|أعتذر،? (?:لكنني )?لا أستطيع|I (?:cannot|can.t) (?:help|assist))/i.test(local || '');

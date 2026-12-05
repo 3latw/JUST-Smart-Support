@@ -27,7 +27,7 @@ All demo accounts use the password DemoPass123!; the login screen also fills the
 - Administrative analytics, approved public document knowledge base, and student appointment requests.
 - Arabic / English UI, dark/light theme, responsive layout, PWA assets (API data is not cached).
 - Source-grounded assistant with local retrieval; optional local Ollama model or OpenAI summarization for approved public source excerpts.
-- Optional local Ollama classification and reply drafts. Decisions remain with human staff.
+- Optional local Ollama classification, reply drafts, and aggregate operational insights. Decisions remain with human staff.
 
 ## AI configuration
 
@@ -74,4 +74,5 @@ For PostgreSQL use a new database and configure DATABASE_URL, then run the appli
 ## Test scope
 
 Local automated HTTP integration tests include account verification, privilege escalation prevention, ticket ownership and department privacy, attachments, reply and status flow, rating, notifications, source retrieval, appointments and reset. Browser smoke tests cover student sign-in, Arabic ticket creation, auto-suggestion, admin reply and English language switching. Live external AI/email service requires configured credentials; CI helps catch regressions, but is not a substitute for production security review.
+
 

@@ -8,7 +8,7 @@ import {randomInt} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {openDb} from './db.js';
 import {id,now,digest,token,hashPassword,checkPassword,HttpError,requireText,emailOf,passwordOf,safeUser,cookies,canAccess,sensitive} from './security.js';
-import {categories,classify,answer,smartClassify,smartDraft} from './ai.js';
+import {categories,classify,answer,smartClassify,smartDraft,smartInsight} from './ai.js';
 const root=fileURLToPath(new URL('../public/',import.meta.url));
 const statuses=['open','in_progress','closed'];
 const priorities=['low','normal','high'];
@@ -115,7 +115,7 @@ export async function createApp(config={}){
  register('POST','/api/draft',async({user,data})=>{guard(user,['admin','staff']);return smartDraft(await getTicket(user,data.ticketId),data.lang,config)});
  register('GET','/api/notifications',async({user})=>{guard(user);return q('SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 100',user.id)});
  register('POST','/api/notifications/read',async({user})=>{guard(user);await q('UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL',now(),user.id);return{ok:true}});
- register('GET','/api/analytics',async({user})=>{guard(user,['admin','staff']);const tickets=await scoped(user);const byCategory={},byStatus={};for(const t of tickets){byCategory[t.category]=(byCategory[t.category]||0)+1;byStatus[t.status]=(byStatus[t.status]||0)+1}const ratings=tickets.filter(t=>t.rating!==null);const top=Object.entries(byCategory).sort((a,b)=>b[1]-a[1])[0];return{total:tickets.length,byCategory,byStatus,highPriority:tickets.filter(t=>t.priority==='high'&&t.status!=='closed').length,averageRating:ratings.length?ratings.reduce((s,t)=>s+t.rating,0)/ratings.length:null,insight:top?'Most reported category: '+top[0]+' ('+top[1]+')':'No tickets yet'}});
+ register('GET','/api/analytics',async({user})=>{guard(user,['admin','staff']);const tickets=await scoped(user);const byCategory={},byStatus={};for(const t of tickets){byCategory[t.category]=(byCategory[t.category]||0)+1;byStatus[t.status]=(byStatus[t.status]||0)+1}const ratings=tickets.filter(t=>t.rating!==null);const top=Object.entries(byCategory).sort((a,b)=>b[1]-a[1])[0];const stats={total:tickets.length,byCategory,byStatus,highPriority:tickets.filter(t=>t.priority==='high'&&t.status!=='closed').length,averageRating:ratings.length?ratings.reduce((s,t)=>s+t.rating,0)/ratings.length:null,insight:top?'Most reported category: '+top[0]+' ('+top[1]+')':'No tickets yet'};return{...stats,...await smartInsight(stats,config)}});
  register('GET','/api/documents',async({user})=>{guard(user);return q('SELECT id,title,source,created_at FROM documents ORDER BY created_at DESC')});
  register('POST','/api/documents',async({user,data})=>{guard(user,['admin']);if(data.approved!==true)throw new HttpError(400,'Confirm this is approved public knowledge');const title=requireText(data.title,'Title',150),source=requireText(data.source,'Source',300);let content=data.content;if(data.file){const f=filePayload(data.file);if(f.mime==='application/pdf')content=await extractPdf(f.buf);else if(f.mime==='text/plain')content=f.buf.toString('utf8');else throw new HttpError(400,'Use PDF or TXT')}content=requireText(content,'Document content',200000);const doc={id:id(),title,source,content,created_at:now()};await q('INSERT INTO documents VALUES (?,?,?,?,?)',...Object.values(doc));await audit(user,'knowledge.add',doc.id);return{id:doc.id,title,source}});
  register('POST','/api/documents/delete',async({user,data})=>{guard(user,['admin']);await q('DELETE FROM documents WHERE id=?',String(data.id));await audit(user,'knowledge.delete',String(data.id));return{ok:true}});
@@ -143,6 +143,7 @@ export async function createApp(config={}){
  });
  return{server,db,async close(){for(const set of subscribers.values())for(const res of set)res.end();await new Promise(resolve=>server.close(resolve));await db.close()}};
 }
+
 
 
 

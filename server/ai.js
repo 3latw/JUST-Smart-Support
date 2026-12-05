@@ -45,3 +45,8 @@ export async function smartDraft(ticket,lang,config={}){
  return{draft:response?.trim().slice(0,2000)||fallback,mode:response?'local-ai':'local'};
 }
 
+export async function smartInsight(stats,config={}){
+ const fallback=stats.insight;
+ const response=await localModel('Provide one short operational insight from these aggregate helpdesk counts only. Do not identify individuals, infer personal traits, diagnose, or invent numbers. Data: '+JSON.stringify(stats),config);
+ return {summary:response?.trim().slice(0,1000)||fallback,mode:response?'local-ai':'local'};
+}

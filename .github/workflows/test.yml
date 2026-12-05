@@ -47,7 +47,8 @@ jobs:
       - run: docker build -t just-support:test .
       - run: |
           docker run -d --name just-support-test -p 127.0.0.1:3000:3000 -e DEMO_MODE=true just-support:test
-          curl --fail --retry 10 --retry-connrefused http://127.0.0.1:3000/api/config
+          curl --fail --retry 15 --retry-delay 1 --retry-all-errors --connect-timeout 2 http://127.0.0.1:3000/api/config
           curl --fail http://127.0.0.1:3000/
       - if: always()
         run: docker logs just-support-test || true
+

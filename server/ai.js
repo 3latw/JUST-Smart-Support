@@ -25,7 +25,13 @@ export async function localModel(prompt,config={}){
  if(!config.ollamaModel)return null;
  try{
   const request=config.fetcher||fetch;
-  const res=await request('http://127.0.0.1:11434/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:config.ollamaModel,prompt,stream:false,options:{temperature:0.1,num_predict:400}}),signal:AbortSignal.timeout(15000)});
+  // A cold CPU model may spend tens of seconds loading before generating a reply.
+  const res=await request('http://127.0.0.1:11434/api/generate', {
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({model:config.ollamaModel,prompt,stream:false,options:{temperature:0.1,num_predict:400}}),
+   signal:AbortSignal.timeout(120_000)
+  });
   if(!res.ok)return null;
   return (await res.json()).response||null;
  }catch{return null}

@@ -50,7 +50,7 @@ Docker local demo:
 
 The demo binds host port 3000 to loopback. The default service stores data in a named SQLite volume.
 
-For PostgreSQL use a new database and configure DATABASE_URL, then run the application. The GitHub Actions workflow contains a PostgreSQL integration job in addition to local SQLite tests.
+For PostgreSQL use a new database and configure DATABASE_URL, then run the application. The GitHub Actions workflow includes PostgreSQL integration, SQLite/Poppler PDF extraction, and a Docker build/start smoke test.
 
 ## Production configuration
 
@@ -73,4 +73,5 @@ For PostgreSQL use a new database and configure DATABASE_URL, then run the appli
 
 ## Test scope
 
-Local automated HTTP integration tests include account verification, privilege escalation prevention, ticket ownership and department privacy, attachments, reply and status flow, rating, notifications, source retrieval, appointments and reset. Browser smoke tests cover student sign-in, Arabic ticket creation, auto-suggestion, admin reply and English language switching. External AI/email service, Docker and PostgreSQL runtime require their configured environments; CI helps catch regressions, but is not a substitute for production security review.
+Local automated HTTP integration tests include account verification, privilege escalation prevention, ticket ownership and department privacy, attachments, reply and status flow, rating, notifications, source retrieval, appointments and reset. Browser smoke tests cover student sign-in, Arabic ticket creation, auto-suggestion, admin reply and English language switching. Live external AI/email service requires configured credentials; CI helps catch regressions, but is not a substitute for production security review.
+

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {createApp} from '../server/app.js';
 import {classify,retrieve,smartClassify,smartDraft,answer} from '../server/ai.js';
 import {checkPassword,hashPassword} from '../server/security.js';
@@ -54,6 +55,7 @@ test('Complete workflow: verified account, roles, access, tickets, files, assess
  await t.test('source-grounded assistant and admin-only knowledge',async()=>{
   assert.equal((await student('/api/documents',{title:'Fake',source:'Fake',content:'Fake',approved:true})).status,403);
   assert.equal((await admin('/api/documents',{title:'Demo guide',source:'Synthetic guide',content:'Registration is available in the demo student portal.',approved:true})).status,200);
+  const upload=await admin('/api/documents',{title:'Text upload',source:'Demo TXT',approved:true,file:{name:'guide.txt',mime:'text/plain',data:Buffer.from('Library opening information').toString('base64')}});assert.equal(upload.status,200);
   let a=await student('/api/assistant',{question:'Where is registration?'});assert.equal(a.data.mode,'retrieval');assert.equal(a.data.sources[0].title,'Demo guide');
   a=await student('/api/assistant',{question:'unmatchedxyz'});assert.equal(a.data.sources.length,0);
  });
@@ -78,4 +80,23 @@ test('local AI suggestions validate model output and fall back safely',async()=>
  const model={ollamaModel:'fake-test',fetcher:async()=>({ok:true,json:async()=>({response:'Read the registration guide.'})})};
  const resp=await answer('registration',[{title:'Registration guide',source:'Demo reference',content:'Registration information'}],model);
  assert.equal(resp.mode,'local-ai');assert.equal(resp.sources.length,1);
+});
+
+test('PDF extraction when Poppler is installed',async t=>{
+ try{execFileSync('pdftotext',['-v'],{stdio:'ignore'})}catch{t.skip('Poppler not installed');return}
+ const app=await createApp({demo:true,file:':memory:'});await new Promise((resolve,reject)=>{app.server.once('error',reject);app.server.listen(0,'127.0.0.1',resolve)});t.after(()=>app.close());const base='http://127.0.0.1:'+app.server.address().port;
+ const login=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'admin@demo.test',password:'DemoPass123!'})});assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const stream='BT /F1 12 Tf 50 750 Td (Registration guidance) Tj ET';
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream'];
+ let pdf='%PDF-1.4\n';const offsets=[0];objects.forEach((o,i)=>{offsets.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n'});const start=Buffer.byteLength(pdf);pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n';
+ const upload=await fetch(base+'/api/documents',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({title:'PDF guide',source:'Synthetic source',approved:true,file:{name:'guide.pdf',mime:'application/pdf',data:Buffer.from(pdf).toString('base64')}})});assert.equal(upload.status,200,await upload.text());
+});
+test('live notification stream receives an update after another account replies',async t=>{
+ const app=await createApp({demo:true,file:':memory:'});await new Promise((resolve,reject)=>{app.server.once('error',reject);app.server.listen(0,'127.0.0.1',resolve)});t.after(()=>app.close());const base='http://127.0.0.1:'+app.server.address().port;
+ const post=(path,data,cookie)=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(data)});
+ async function login(email){const r=await post('/api/login',{email,password:'DemoPass123!'});assert.equal(r.status,200);return r.headers.get('set-cookie').split(';')[0]}
+ const student=await login('student@demo.test'),admin=await login('admin@demo.test');const created=await post('/api/tickets',{title:'Live update',description:'Testing updates',category:'general'},student);const ticket=await created.json();
+ const abort=new AbortController();t.after(()=>abort.abort());
+ const response=await fetch(base+'/api/events',{headers:{Cookie:student},signal:abort.signal});assert.equal(response.status,200);const reader=response.body.getReader();
+ try{const ready=await reader.read();assert.match(Buffer.from(ready.value).toString(),/event: ready/);assert.equal((await post('/api/reply',{ticketId:ticket.id,message:'Live reply'},admin)).status,200);let timer;try{const update=await Promise.race([reader.read(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('No SSE update')),3000)})]);assert.match(Buffer.from(update.value).toString(),/event: update/)}finally{clearTimeout(timer)}}finally{abort.abort();await reader.cancel().catch(()=>{})}
 });

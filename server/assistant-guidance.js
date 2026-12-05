@@ -8,6 +8,10 @@ const supportGuides = {
    ar:'بما إن النافذة الخاصة ما فرقت، جرّب تفتح نفس النظام من جهاز ثاني حتى نعرف إذا المشكلة على جهاز واحد. إذا تكرر نفس الخطأ على الجهاز الثاني، افتح طلب دعم واكتب اسم النظام ونص الخطأ اللي ظهر.',
    en:'Since a private window did not help, try the same system on another device to see whether the issue is device-specific. If the same error appears there, open a support ticket with the system name and exact error.'
   },
+  loadingProblem: {
+   ar:'إذا الإيليرننغ بضل يحمّل، جرّب تفتحه من نافذة خاصة أو متصفح ثاني. إذا ما فتح، جرّب من شبكة ثانية مثل بيانات التلفون. إذا ظل بعلق على أكثر من جهاز وشبكة، ارفع طلب للدعم واذكر وقت المشكلة وهل بتعلق الصفحة من البداية أو بعد تسجيل الدخول.',
+   en:'If e-learning keeps loading, try a private window or a different browser. Also try a different connection, such as mobile data. If it still hangs on multiple devices and networks, submit a support ticket with the time and whether the page hangs before or after sign-in.'
+  },
   missingLink: {
    ar: 'بما إنك طلبت الاستعادة والرابط ما وصل، شيّك البريد غير المرغوب فيه وتأكد إنك استخدمت البريد المرتبط بالحساب. إذا لسه ما وصلك، افتح طلب دعم للحساب واذكر اسم النظام ووقت المحاولة.',
    en: 'Since the reset link did not arrive, check spam and confirm you used the email linked to the account. If it is still missing, open an account support ticket with the system name and the time you tried.'
@@ -69,6 +73,7 @@ const impliedPassword = /(?:^|[^\p{L}])كلمت(?:ه|ها|ي|و)(?!\p{L})/u;
 const accountContext = /حساب|بوابه|بريد جامعي|account|portal/;
 const stillFailing = /نفس (?:الاشي|المشكله|الخطا|الايرور)|ما زبط|ما اشتغل|لس[اه].{0,15}(?:نفس|ما |مش )|still.{0,18}(?:same|not|fail|won.t)|same error/;
 const privateWindow = /نافذه خاصه|تصفح خفي|private (?:window|browsing)|incognito/;
+const loadingProblem = /معلق|بعلق|عالق|علق(?:\s|$)|بضل (?:يلف|يحمل)|ما بخلص تحميل|مش راضي يحمل|keeps loading|stuck loading|freezes|frozen/;
 
 export function interpretSupportTurn(question,previousQuestion='',previousReply='') {
  const current = normalizeDialect(question);
@@ -85,6 +90,7 @@ export function interpretSupportTurn(question,previousQuestion='',previousReply=
   return {category:'account',step:isLearning ? 'learningPasswordReset' : 'reset'};
  }
  if (stillFailing.test(current) && !section.test(current) && privateWindow.test(normalizeDialect(previousReply))) return {category:'account',step:'privateWindowFailed'};
+ if (isLearning && loadingProblem.test(current)) return {category:'account',step:'loadingProblem'};
  if (learningPlatform.test(current) && accessProblem.test(current)) return {category:'account'};
  if (section.test(current) && /سجل|تسجيل|اضاف|enroll|register/.test(current)) return {category:'registration'};
  return null;

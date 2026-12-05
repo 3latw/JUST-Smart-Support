@@ -37,6 +37,8 @@ Option A: Run Ollama locally with a model installed, then set OLLAMA_MODEL to it
 
 Option B: Set OPENAI_API_KEY and OPENAI_MODEL for cloud-based synthesis of approved public knowledge excerpts. The cloud request includes excerpts only, not the user question, account information or private ticket content. If the service fails, the app returns local retrieved passages. Never paste secrets into GitHub or commit .env.
 
+For optional general cloud chat, also set OPENAI_CHAT_ENABLED=true. Each new chat starts in local mode. When a user selects the OpenAI checkbox and sends a message, the app may send that message, up to six recent messages, and relevant approved public excerpts to OpenAI. It skips cloud chat for detected health or counseling topics and falls back to Ollama or local guidance if the request fails. This setting does not connect the ticket database to the model.
+
 Before using the assistant, sign in as admin and upload approved university guidance. Do not invent policy. The interface includes source references. PDF text extraction depends on pdftotext (Poppler); scanned PDFs require OCR independently, or paste verified text / upload TXT. The Docker image includes Poppler.
 
 ## Database / Docker

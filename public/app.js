@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 let showStudentId=false; let user=null,config={},view='home',lang=localStorage.getItem('lang')||'ar',eventSource=null,ticketCategory='general';
-const newChat=()=>({turns:[],pending:false,error:'',category:'general',refresh:null});
+const newChat=()=>({turns:[],pending:false,error:'',category:'general',refresh:null,allowCloudChat:false});
 let assistantChat=newChat();
 const tx=(ar,en)=>lang==='ar'?ar:en;
 const labels={registration:['التسجيل','Registration'],course:['المواد','Courses'],account:['الدعم التقني','Account / IT'],schedule:['الجدول','Schedule'],student_affairs:['شؤون الطلبة','Student affairs'],medical:['المركز الصحي','Medical'],mental_health:['الإرشاد النفسي','Counseling'],general:['عام','General'],open:['مفتوح','Open'],in_progress:['قيد المعالجة','In progress'],closed:['مغلق','Closed'],low:['منخفضة','Low'],normal:['عادية','Normal'],high:['عالية','High'],requested:['مطلوب','Requested'],approved:['مقبول','Approved'],declined:['مرفوض','Declined']};
@@ -57,6 +57,7 @@ const screens={
   const send=el('button',{type:'submit'},tx('إرسال','Send'));
   const composer=el('form',{class:'assistant-composer'},input,send);
   const reset=btn(tx('محادثة جديدة','New chat'),()=>{assistantChat=newChat();render()},'secondary');
+  const cloudConsent=config.cloudChatAvailable ? el('input',{type:'checkbox',checked:chat.allowCloudChat,on:{change:event=>{chat.allowCloudChat=event.target.checked}}}) : null;
 
   function bubble(turn){
    const isUser=turn.role==='user';
@@ -78,6 +79,7 @@ const screens={
    rendered=chat.turns.length;
    send.disabled=chat.pending;
    reset.disabled=chat.pending;
+   if (cloudConsent) cloudConsent.disabled=chat.pending;
    status.replaceChildren();
    if (chat.pending) status.append(p(tx('المساعد بكتب…','Assistant is typing…'),'muted'));
    if (chat.error) status.append(p(chat.error,'error'),btn(tx('إعادة المحاولة','Retry'),respond,'secondary'));
@@ -92,7 +94,7 @@ const screens={
    try {
     const latest=chat.turns.at(-1);
     const history=chat.turns.slice(-7,-1).map(({role,content})=>({role,content}));
-    const response=await api('/assistant',{question:latest.content,history,lang});
+    const response=await api('/assistant',{question:latest.content,history,lang,allowCloudChat:chat.allowCloudChat});
     chat.category=response.category || 'general';
     chat.turns.push({role:'assistant',content:response.answer,sources:response.sources});
    } catch {
@@ -123,6 +125,7 @@ const screens={
   const openTicket=()=>{ticketCategory=chat.category;view='new';render()};
   return panel(el('div',{class:'assistant-heading'},el('h2',{},tx('المساعد الجامعي','University assistant')),reset),
    messages,status,composer,
+   cloudConsent ? el('label',{class:'muted'},cloudConsent,' ',tx('استخدم OpenAI وأرسِل له رسالتي وآخر ٦ رسائل من هذه المحادثة','Use OpenAI and share this message and up to six recent messages from this chat')) : null,
    el('div',{class:'assistant-footer'},p(tx('لا تشارك كلمات المرور أو المعلومات الشخصية.','Keep passwords and personal information private.'),'muted'),
     btn(tx('افتح طلب دعم','Open a support ticket'),openTicket,'secondary')));
  },

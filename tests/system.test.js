@@ -86,6 +86,48 @@ test('assistant recognizes implied e-learning passwords in colloquial questions'
  const ambiguous = await answer('ناسي كلمته',[]);
  assert.equal(ambiguous.mode,'clarify');
 });
+test('assistant understands a loading problem on e-learning and in a follow-up', async () => {
+ for (const [question,history] of [
+  ['الايليرننق معلق',[]],
+  ['بضل يلف وما بفتح',[{role:'user',content:'بحاول افتح الايليرننغ'}]]
+ ]) {
+  const response = await answer(question,[],{history});
+  assert.equal(response.category,'account');
+  assert.match(response.answer,/متصفح ثاني/);
+  assert.match(response.answer,/شبكة ثانية/);
+ }
+});
+test('general cloud chat sends messages only when enabled and selected', async () => {
+ const history=[{role:'user',content:'مرحبا'},{role:'assistant',content:'أهلًا'}];
+ const question='اشرح الفرق بين for و while';
+ const calls=[];
+ const config={aiKey:'test-key',aiModel:'test-model',history,cloudFetcher:async(url,options)=>{
+  calls.push({url,...JSON.parse(options.body)});
+  return Response.json({choices:[{message:{content:'استخدم for غالبًا عندما تعرف عدد التكرارات.'}}]});
+ }};
+ await answer(question,[],{...config,cloudChatEnabled:true});
+ await answer(question,[],{...config,allowCloudChat:true});
+ await answer(question,[],{...config,history:[{role:'user',content:'بدي استشارة نفسية'},...history],cloudChatEnabled:true,allowCloudChat:true});
+ assert.equal(calls.length,0);
+ const response=await answer(question,[],{...config,cloudChatEnabled:true,allowCloudChat:true});
+ assert.equal(response.mode,'cloud-ai');
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].store,false);
+ assert.deepEqual(calls[0].messages.slice(1),[...history,{role:'user',content:question}]);
+});
+test('general local chat preserves the intended programming language across Arabic follow-ups', async () => {
+ let seen;
+ const result=await answer('طيب اعطيني مثال سي++ كمان',[],{
+  ollamaModel:'test-model',history:[{role:'user',content:'اشرح الحلقة بالسي بلس بلس'}],
+  fetcher:async(_url,options)=>{
+   seen=JSON.parse(options.body).messages.filter(message=>message.role==='user');
+   return Response.json({message:{content:'for (int i = 0; i < 3; ++i) {}'}});
+  }
+ });
+ assert.equal(result.mode,'local-ai');
+ assert.match(seen[0].content,/C\+\+/);
+ assert.match(seen[1].content,/C\+\+/);
+});
 test('Complete workflow: verified account, roles, access, tickets, files, assessment and knowledge',async t=>{
  const app=await createApp({demo:true,file:':memory:',databaseUrl:process.env.TEST_DATABASE_URL});
  await new Promise((resolve,reject)=>{app.server.once('error',reject);app.server.listen(0,'127.0.0.1',resolve)});

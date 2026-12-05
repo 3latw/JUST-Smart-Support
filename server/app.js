@@ -78,7 +78,7 @@ export async function createApp(config={}){
  if(u.role==='staff')return q('SELECT * FROM tickets WHERE category=? ORDER BY updated_at DESC',u.department);
  return q("SELECT * FROM tickets WHERE category NOT IN ('medical','mental_health') ORDER BY updated_at DESC");};
  const listTicket=async(t,user)=>({...t,...(user.role==='student'?{}:{student:await one('SELECT name,university_id FROM users WHERE id=?',t.user_id)}),replies:await q('SELECT r.id,r.ticket_id,r.message,r.created_at,u.role AS sender_role,u.name AS sender_name FROM replies r JOIN users u ON u.id=r.user_id WHERE r.ticket_id=? ORDER BY r.created_at',t.id),attachments:await q('SELECT id,name,mime FROM attachments WHERE ticket_id=?',t.id)});
- register('GET','/api/config',async()=>({demo,aiEnabled:!!(config.ollamaModel||(config.aiKey&&config.aiModel)),categories:Object.keys(categories)}));
+ register('GET','/api/config',async()=>({demo,aiEnabled:!!(config.ollamaModel||(config.aiKey&&config.aiModel)),cloudChatAvailable:!!(config.cloudChatEnabled&&config.aiKey&&config.aiModel),categories:Object.keys(categories)}));
  register('POST','/api/register',async({data})=>{
   const email=emailOf(data.email),name=requireText(data.name,'Name',100),universityId=requireText(data.universityId,'University ID',30),password=passwordOf(data.password);
   if(!/^[0-9]{3,30}$/.test(universityId))throw new HttpError(400,'University ID must contain digits only');
@@ -98,7 +98,7 @@ export async function createApp(config={}){
  register('POST','/api/password/forgot',async({data})=>{const u=await one('SELECT * FROM users WHERE email=?',emailOf(data.email));return u?{ok:true,...await makeCode(u,'reset')}:{ok:true}});
  register('POST','/api/password/reset',async({data})=>{const u=await one('SELECT * FROM users WHERE email=?',emailOf(data.email));const password=passwordOf(data.password);if(!u)throw new HttpError(400,'Invalid reset');await consumeCode(u,'reset',data.code);await q('UPDATE users SET password=? WHERE id=?',hashPassword(password),u.id);await q('DELETE FROM sessions WHERE user_id=?',u.id);return{ok:true}});
  register('POST','/api/classify',async({user,data})=>{guard(user);return smartClassify(requireText(data.text,'Text',6000),config)});
- register('POST','/api/assistant',async({user,data})=>{guard(user);return answer(requireText(data.question,'Question',1000),await q('SELECT * FROM documents'),{...config,lang:data.lang,history:data.history})});
+ register('POST','/api/assistant',async({user,data})=>{guard(user);return answer(requireText(data.question,'Question',1000),await q('SELECT * FROM documents'),{...config,lang:data.lang,history:data.history,allowCloudChat:data.allowCloudChat===true})});
  register('GET','/api/tickets',async({user})=>Promise.all((await scoped(user)).map(t=>listTicket(t,user))));
  register('POST','/api/tickets',async({user,data})=>{guard(user,['student']);const title=requireText(data.title,'Title',150),description=requireText(data.description,'Description',5000);const suggestion=classify(title+' '+description);const cat=category(data.category||suggestion.category);const priority=select(data.priority||suggestion.priority,priorities,'priority');const files=(data.files||[]);if(!Array.isArray(files)||files.length>2)throw new HttpError(400,'Maximum two attachments');const validated=files.map(f=>filePayload(f));
   const t={id:id(),user_id:user.id,title,description,category:cat,priority,status:'open',created_at:now(),updated_at:now(),rating:null};

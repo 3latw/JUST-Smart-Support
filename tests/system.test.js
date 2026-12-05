@@ -6,6 +6,23 @@ import {classify,retrieve,smartClassify,smartDraft,answer} from '../server/ai.js
 import {checkPassword,hashPassword} from '../server/security.js';
 test('passwords salted, verified, and wrong password rejected',()=>{const hash=hashPassword('test-password');assert.notEqual(hash,hashPassword('test-password'));assert.equal(checkPassword('test-password',hash),true);assert.equal(checkPassword('wrong',hash),false)});
 test('Arabic and English classifier and safe empty knowledge',()=>{assert.equal(classify('مشكلة تسجيل مادة').category,'registration');assert.equal(classify('urgent login problem').priority,'high');assert.equal(classify('mental counseling').category,'mental_health');assert.deepEqual(retrieve('unrelated',[]),[])});
+test('assistant provides troubleshooting without matching documents and separates demo facts', async () => {
+ const docs = [{title:'مكتب التسجيل التجريبي',source:'Ollama demo fixture — fictional university information',content:'يفتح يوم الثلاثاء في القاعة B-217.'}];
+ const account = await answer('نسيت الباسورد ومش قادر أفوت عحسابي شو أعمل؟',docs);
+ assert.equal(account.mode,'guidance');
+ assert.equal(account.category,'account');
+ assert.match(account.answer,/نسيت كلمة المرور/);
+ assert.deepEqual(account.sources,[]);
+ const registration = await answer('متى يفتح مكتب التسجيل؟',docs);
+ assert.equal(registration.mode,'guidance');
+ assert.doesNotMatch(registration.answer,/B-217/);
+ const demo = await answer('متى يفتح مكتب التسجيل التجريبي؟',docs);
+ assert.equal(demo.mode,'retrieval');
+ assert.match(demo.answer,/B-217/);
+ const unclear = await answer('ساعدني',[]);
+ assert.equal(unclear.mode,'clarify');
+ assert.match(unclear.answer,/اسم النظام أو الخدمة/);
+});
 test('Complete workflow: verified account, roles, access, tickets, files, assessment and knowledge',async t=>{
  const app=await createApp({demo:true,file:':memory:',databaseUrl:process.env.TEST_DATABASE_URL});
  await new Promise((resolve,reject)=>{app.server.once('error',reject);app.server.listen(0,'127.0.0.1',resolve)});

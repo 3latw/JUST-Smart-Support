@@ -157,6 +157,28 @@ test('assistant replaces an irrelevant model refusal with steps and a draft', as
  assert.doesNotMatch(response.answer,/الإدارة المدرسية/);
  assert.equal(response.support.draft.description,'عندي مشكلة بالجدول');
 });
+test('assistant recognizes course withdrawal and distinguishes the add/drop and withdrawal periods',async()=>{
+ for(const question of ['كيف اسقط ماده','بدي اشطب المساق','كيف اشيل المادة من جدولي','كيف بقدر أنسحب من مادة','بدي اسحب مادة','how do I drop a course?']){
+  const response=await answer(question,[],{lang:'ar',ollamaModel:'unused',fetcher:async()=>assert.fail('Course withdrawal should use saved guidance')});
+  assert.equal(response.category,'registration',question);
+  assert.match(response.answer,/تسجيل المساقات/);
+  assert.match(response.answer,/الانسحاب من المساقات/);
+  assert.ok(response.links.some(link=>link.url.includes('/calendar/')));
+  assert.equal(response.support.draft.description,question);
+ }
+ const changeSection=await answer('كيف أغير شعبتي؟',[]);
+ assert.doesNotMatch(changeSection.answer,/طلب الانسحاب من مساق/);
+ const semester=await answer('كيف اسقط الفصل؟',[]);
+ assert.doesNotMatch(semester.answer,/اضغط «حذف» بجانبها/);
+});
+test('assistant discards the generic Arabic model refusal seen in a conversation',async()=>{
+ const response=await answer('عندي مشكلة بالجدول',[],{lang:'ar',ollamaModel:'test',fetcher:async()=>Response.json({
+  message:{content:'عذراً، لم أفهم ما تقول. هل يمكنك إعادة التحدث معًا؟'}
+ })});
+ assert.equal(response.mode,'guidance');
+ assert.match(response.answer,/تسجيل المساقات/);
+ assert.doesNotMatch(response.answer,/لم أفهم/);
+});
 test('bundled university cases recognize dialect, keep official links, and work without Ollama',async()=>{
  assert.ok(justCaseCount>=40);
  const questions=[

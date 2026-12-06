@@ -151,7 +151,7 @@ export async function answer(question,docs,config={}){
  const protectedTopic = [category,...previousQuestions.map(text => findJustCase(text)?.category || studentTopic(text)?.category || classify(text).category)].some(sensitiveCategory);
  const accept=(content,mode)=>{
   const reply=modelReply(content);
-  if (!reply || /^(?:insufficient_source\b|(?:اعتذر|عذرا)[،,.]?\s*(?:لكنني\s+)?(?:لا استطيع|لم اتمكن)|i (?:cannot|can.t) (?:help|assist))/i.test(normalize(reply.answer)) || /الاداره المدرسيه|الادارة المدرسية|school administration/i.test(normalize(reply.answer)))return null;
+  if (!reply || /^(?:insufficient_source\b|(?:اعتذر|عذرا)[،,.]?\s*(?:لكنني\s+)?(?:لا استطيع|لم اتمكن|لم استطع|لم افهم)|i (?:cannot|can.t) (?:help|assist))/i.test(normalize(reply.answer)) || /الاداره المدرسيه|الادارة المدرسية|school administration/i.test(normalize(reply.answer)))return null;
   const uncertain=/ما بقدر اتاكد|ما بقدر احل|ما عندي (?:معلومات|وصول)|ما قدرت احل|لا أستطيع التحقق|cannot verify|unable to resolve/i.test(reply.answer);
   const validOutcome=uncertain ? 'needs-support' : ['answered','try-step','clarify','needs-support'].includes(reply.outcome) ? reply.outcome : 'answered';
   return finish({...fallback,answer:reply.answer,mode},validOutcome,reply.category);

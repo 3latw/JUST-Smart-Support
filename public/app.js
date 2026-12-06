@@ -2,6 +2,7 @@ const $=id=>document.getElementById(id);
 let showStudentId=false; let user=null,config={},view='home',lang=localStorage.getItem('lang')||'ar',eventSource=null,ticketCategory='general';
 const newChat=()=>({turns:[],pending:false,error:'',category:'general',refresh:null,allowCloudChat:false});
 let assistantChat=newChat();
+let ticketDraft=null;
 let authState={mode:'login',email:'',demoCode:''};
 const tx=(ar,en)=>lang==='ar'?ar:en;
 const labels={registration:['التسجيل','Registration'],course:['المواد','Courses'],account:['الدعم التقني','Account / IT'],schedule:['الجدول','Schedule'],student_affairs:['شؤون الطلبة','Student affairs'],medical:['المركز الصحي','Medical'],mental_health:['الإرشاد النفسي','Counseling'],general:['عام','General'],open:['مفتوح','Open'],in_progress:['قيد المعالجة','In progress'],closed:['مغلق','Closed'],low:['منخفضة','Low'],normal:['عادية','Normal'],high:['عالية','High'],requested:['مطلوب','Requested'],approved:['مقبول','Approved'],declined:['مرفوض','Declined']};
@@ -35,7 +36,7 @@ function updateChrome(){
 }
 $('language').onclick=()=>{lang=lang==='ar'?'en':'ar';localStorage.setItem('lang',lang);render()};
 $('theme').onclick=()=>{localStorage.setItem('theme',document.body.classList.contains('dark')?'light':'dark');updateChrome()};
-$('logout').onclick=async()=>{await api('/logout',{});user=null;assistantChat=newChat();authState={mode:'login',email:'',demoCode:''};eventSource?.close();view='home';render()};
+$('logout').onclick=async()=>{await api('/logout',{});user=null;assistantChat=newChat();ticketDraft=null;authState={mode:'login',email:'',demoCode:''};eventSource?.close();view='home';render()};
 
 function accountDialog(){
  if(!user || document.querySelector('.account-drawer'))return;
@@ -184,8 +185,18 @@ const screens={
    const sources=turn.sources?.length ? el('details',{class:'assistant-sources'},
     el('summary',{},tx('المصادر','Sources')),
     ...turn.sources.map(source=>el('div',{class:'list-item'},el('strong',{},source.title),p(source.source,'muted'),p(source.excerpt)))) : null;
+   const support=turn.support;
+   const next=support ? el('div',{class:'assistant-next-step'},
+    el('span',{class:'assistant-department'},tx('القسم المقترح','Suggested department'),el('b',{},support.department)),
+    support.offerTicket ? p(tx('المشكلة بحاجة متابعة. أقترح تفتح طلب للقسم المختص.','This needs follow-up. I suggest opening a ticket for this department.'),'muted') : null,
+    support.offerTicket ? btn(tx('جهّز طلب دعم','Prepare a support ticket'),()=>{
+     ticketCategory=turn.category;
+     ticketDraft=support.draft || null;
+     view='new';
+     render();
+    },'secondary') : null) : null;
    return el('article',{class:'assistant-bubble '+(isUser?'from-user':'from-assistant')},
-    el('strong',{},isUser?tx('أنت','You'):tx('المساعد','Assistant')),el('p',{dir:'auto'},turn.content),sources);
+    el('strong',{},isUser?tx('أنت','You'):tx('المساعد','Assistant')),el('p',{dir:'auto'},turn.content),sources,next);
   }
 
   let rendered=0;
@@ -216,7 +227,7 @@ const screens={
     const history=chat.turns.slice(-7,-1).map(({role,content})=>({role,content}));
     const response=await api('/assistant',{question:latest.content,history,lang,allowCloudChat:chat.allowCloudChat});
     chat.category=response.category || 'general';
-    chat.turns.push({role:'assistant',content:response.answer,sources:response.sources});
+    chat.turns.push({role:'assistant',content:response.answer,sources:response.sources,support:response.support,category:response.category});
    } catch {
     chat.error=tx('تعذّر جلب الرد. جرّب مرة ثانية.','Could not get a reply. Please try again.');
    } finally {
@@ -242,14 +253,38 @@ const screens={
   });
   chat.refresh=refresh;
   refresh();
-  const openTicket=()=>{ticketCategory=chat.category;view='new';render()};
   return panel(el('div',{class:'assistant-heading'},el('h2',{},tx('المساعد الجامعي','University assistant')),reset),
    messages,status,composer,
    cloudConsent ? el('label',{class:'muted'},cloudConsent,' ',tx('استخدم OpenAI وأرسِل له رسالتي وآخر ٦ رسائل من هذه المحادثة','Use OpenAI and share this message and up to six recent messages from this chat')) : null,
-   el('div',{class:'assistant-footer'},p(tx('لا تشارك كلمات المرور أو المعلومات الشخصية.','Keep passwords and personal information private.'),'muted'),
-    btn(tx('افتح طلب دعم','Open a support ticket'),openTicket,'secondary')));
+   el('div',{class:'assistant-footer'},p(tx('لا تشارك كلمات المرور أو المعلومات الشخصية.','Keep passwords and personal information private.'),'muted')));
  },
- async new(){const category=ticketCategory;ticketCategory='general';const suggestion=el('div');const f=form([field(tx('عنوان المشكلة','Title'),'title','text',{required:true,maxlength:150}),field(tx('وصف المشكلة','Description'),'description','textarea',{required:true,maxlength:5000}),dropdown(tx('القسم','Category'),'category',config.categories,category),dropdown(tx('الأولوية','Priority'),'priority',['low','normal','high'],'normal'),field(tx('المرفقات (ملفان، 3MB لكل واحد)','Attachments (two, 3MB each)'),'files','file',{multiple:true,accept:'image/png,image/jpeg,application/pdf,text/plain'})],tx('إرسال الطلب','Submit ticket'),async(data,status,form)=>{const files=await Promise.all([...form.elements.files.files].map(downloadFile));await api('/tickets',{...data,files});view='tickets';render()});return panel(el('h2',{},tx('إنشاء طلب دعم','Create support ticket')),p(tx('اقتراح التصنيف لا يستبدل مراجعة الإنسان؛ يمكنك اختيار القسم والأولوية.','Suggestions require human review; you can choose the category and priority.'),'muted'),btn(tx('✦ اقتراح القسم والأولوية','✦ Suggest category & priority'),async()=>{try{const r=await api('/classify',{text:f.elements.title.value+' '+f.elements.description.value});f.elements.category.value=r.category;f.elements.priority.value=r.priority;message(suggestion,label(r.category)+' · '+label(r.priority),true)}catch(e){message(suggestion,e.message)}},'secondary'),suggestion,f)},
+ async new(){
+  const category=ticketCategory;
+  const draft=ticketDraft;
+  ticketCategory='general';
+  ticketDraft=null;
+  const suggestion=el('div');
+  const f=form([
+   field(tx('عنوان المشكلة','Title'),'title','text',{required:true,maxlength:150}),
+   field(tx('وصف المشكلة','Description'),'description','textarea',{required:true,maxlength:5000}),
+   dropdown(tx('القسم','Category'),'category',config.categories,category),
+   dropdown(tx('الأولوية','Priority'),'priority',['low','normal','high'],'normal'),
+   field(tx('المرفقات (ملفان، 3MB لكل واحد)','Attachments (two, 3MB each)'),'files','file',{multiple:true,accept:'image/png,image/jpeg,application/pdf,text/plain'})
+  ],tx('إرسال الطلب','Submit ticket'),async(data,status,form)=>{
+   const files=await Promise.all([...form.elements.files.files].map(downloadFile));
+   await api('/tickets',{...data,files});view='tickets';render();
+  });
+  if(draft){f.elements.title.value=draft.title;f.elements.description.value=draft.description}
+  return panel(el('h2',{},tx('إنشاء طلب دعم','Create support ticket')),
+   p(draft ? tx('هذه مسودة من المحادثة. راجع القسم والوصف واحذف أي معلومة خاصة قبل الإرسال.','This draft came from the chat. Review the category and description and remove any private information before sending.') : tx('اختر القسم والأولوية المناسبين لمشكلتك.','Choose the category and priority for your issue.'),'muted'),
+   btn(tx('✦ اقتراح القسم والأولوية','✦ Suggest category & priority'),async()=>{
+    try {
+     const r=await api('/classify',{text:f.elements.title.value+' '+f.elements.description.value});
+     f.elements.category.value=r.category;f.elements.priority.value=r.priority;
+     message(suggestion,label(r.category)+' · '+label(r.priority),true);
+    } catch(error){message(suggestion,error.message)}
+   },'secondary'),suggestion,f);
+ },
  async tickets(){const all=await api('/tickets');const list=el('div');const search=el('input',{placeholder:tx('ابحث بعنوان أو قسم','Search title or category'),'aria-label':'Search tickets'});const filter=el('select',{'aria-label':'Filter status'},['all','open','in_progress','closed'].map(k=>el('option',{value:k},k==='all'?tx('الكل','All'):label(k))));const update=()=>{const filtered=all.filter(t=>(filter.value==='all'||t.status===filter.value)&&(t.title+' '+label(t.category)).toLowerCase().includes(search.value.toLowerCase()));list.replaceChildren(...(filtered.length?filtered.map(ticketCard):[p(tx('لا يوجد طلبات','No tickets'),'empty')]))};search.addEventListener('input',update);filter.addEventListener('change',update);update();return panel(el('div',{class:'row'},el('h2',{class:'flex'},tx('طلبات الدعم','Support tickets')),btn(tx('تحديث','Refresh'),()=>render(),'secondary'),user.role!=='student'?btn(showStudentId?tx('إخفاء الرقم الجامعي','Hide university ID'):tx('إظهار الرقم الجامعي','Show university ID'),()=>{showStudentId=!showStudentId;render()},'secondary'):null),el('div',{class:'formrow'},search,filter),list)},
  async appointments(){const list=await api('/appointments');return panel(el('h2',{},tx('المواعيد','Appointments')),user.role==='student'?form([dropdown(tx('القسم','Department'),'department',config.categories,'general'),field(tx('الوقت المقترح','Requested date and time'),'when','datetime-local',{required:true}),field(tx('ملاحظة','Note'),'note','textarea',{maxlength:500})],tx('طلب موعد','Request appointment'),async d=>{await api('/appointments',{...d,when:new Date(d.when).toISOString()});render()}):null,...list.map(a=>el('div',{class:'ticket'},el('strong',{},label(a.department)),p(date(a.requested_at)+' · '+label(a.status)),p(a.note),user.role!=='student'&&a.status==='requested'?el('div',{class:'actions'},btn(tx('قبول','Approve'),async()=>{await api('/appointments/status',{id:a.id,status:'approved'});render()}),btn(tx('رفض','Decline'),async()=>{await api('/appointments/status',{id:a.id,status:'declined'});render()},'danger')):null)))},
  async notifications(){const list=await api('/notifications');return panel(el('h2',{},tx('الإشعارات','Notifications')),btn(tx('تحديد الكل كمقروء','Mark all as read'),async()=>{await api('/notifications/read',{});render()},'secondary'),...list.map(n=>el('div',{class:'notification '+(n.read_at?'read':'')},n.message,p(date(n.created_at),'muted'))),!list.length?p(tx('لا إشعارات','No notifications'),'empty'):null)},

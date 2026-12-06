@@ -5,8 +5,8 @@ const supportGuides = {
    en:'A 403 means access to the page was denied. If it opens on another device, try the same link in another browser on your phone and confirm you are signed into the right university account. If 403 persists, send support the system name, error code, and affected device.'
   },
   privateWindowFailed: {
-   ar:'بما إن النافذة الخاصة ما فرقت، جرّب تفتح نفس النظام من جهاز ثاني حتى نعرف إذا المشكلة على جهاز واحد. إذا تكرر نفس الخطأ على الجهاز الثاني، افتح طلب دعم واكتب اسم النظام ونص الخطأ اللي ظهر.',
-   en:'Since a private window did not help, try the same system on another device to see whether the issue is device-specific. If the same error appears there, open a support ticket with the system name and exact error.'
+   ar:'بما إن المشكلة لسه موجودة، جرّب تفتح نفس النظام من جهاز ثاني حتى نعرف إذا المشكلة على جهاز واحد. إذا تكرر نفس الخطأ على الجهاز الثاني، افتح طلب دعم واكتب اسم النظام ونص الخطأ اللي ظهر.',
+   en:'Since the issue persists, try the same system on another device to see whether the issue is device-specific. If the same error appears there, open a support ticket with the system name and exact error.'
   },
   loadingProblem: {
    ar:'إذا الإيليرننغ بضل يحمّل، جرّب تفتحه من نافذة خاصة أو متصفح ثاني. إذا ما فتح، جرّب من شبكة ثانية مثل بيانات التلفون. إذا ظل بعلق على أكثر من جهاز وشبكة، ارفع طلب للدعم واذكر وقت المشكلة وهل بتعلق الصفحة من البداية أو بعد تسجيل الدخول.',

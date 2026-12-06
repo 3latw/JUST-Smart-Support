@@ -97,6 +97,49 @@ test('assistant understands a loading problem on e-learning and in a follow-up',
   assert.match(response.answer,/شبكة ثانية/);
  }
 });
+test('assistant proposes a valid department across university services', async () => {
+ const cases=[
+  ['انخصمت رسوم الفصل مرتين','student_affairs'],['مش ظاهر وضع المنحة','student_affairs'],
+  ['ضاع مني هويتي الجامعية','student_affairs'],['باص الجامعة ما أجى','student_affairs'],
+  ['كيف أشارك في مسابقة روبوتات باسم الجامعة؟','student_affairs'],
+  ['هل بقدر أمدد استعارة المكتبة','student_affairs'],['بدي كشف علامات','registration'],
+  ['محتاج تجاوز متطلب سابق','registration'],['عندي امتحانين بنفس الوقت','schedule'],
+  ['انحسب علي غياب بالمادة','course'],['الواي فاي مش راضي يشتغل','account'],
+  ['بدي موعد مع المركز الصحي','medical'],['بدي موعد إرشاد نفسي','mental_health']
+ ];
+ for(const [question,department] of cases){
+  const result=await answer(question,[]);
+  assert.equal(result.category,department,question);
+  assert.equal(typeof result.support.department,'string',question);
+  assert.ok(result.answer.length>20,question);
+ }
+});
+test('assistant offers a reviewable categorized draft only when human help is needed', async () => {
+ const initial=await answer('الايليرننق معلق',[]);
+ assert.equal(initial.support.offerTicket,false);
+ const history=[{role:'user',content:'الايليرننق معلق\nكلمة المرور: do-not-copy\nبريدي test@example.com'},
+  {role:'assistant',content:initial.answer}];
+ const failed=await answer('جربت ولسه نفس المشكلة',[],{history});
+ assert.equal(failed.support.offerTicket,true);
+ assert.equal(failed.category,'account');
+ assert.match(failed.support.draft.description,/الايليرننق معلق/);
+ assert.doesNotMatch(failed.support.draft.description,/do-not-copy|test@example.com/);
+ const success=await answer('خلص زبط',[],{history});
+ assert.equal(success.support.offerTicket,false);
+ assert.equal(success.support.status,'resolved');
+ const protectedDraft=await answer('بدي موعد مع المركز الصحي',[]);
+ assert.equal(protectedDraft.support.offerTicket,true);
+ assert.equal(protectedDraft.support.draft.description,'');
+});
+test('assistant accepts model routing for novel issues and rejects unknown departments',async()=>{
+ const model=category=>({ollamaModel:'test',fetcher:async()=>Response.json({
+  message:{content:JSON.stringify({answer:'بدها مراجعة من موظف بالقسم.',category,outcome:'needs-support'})}
+ })});
+ assert.equal((await answer('الطلب اختفى من القائمة',[],model('registration'))).category,'registration');
+ const unrecognized=await answer('الطلب اختفى من القائمة',[],model('invented'));
+ assert.equal(unrecognized.category,'general');
+ assert.equal(unrecognized.support.offerTicket,true);
+});
 test('general cloud chat sends messages only when enabled and selected', async () => {
  const history=[{role:'user',content:'مرحبا'},{role:'assistant',content:'أهلًا'}];
  const question='اشرح الفرق بين for و while';

@@ -15,7 +15,7 @@ const priorities=['low','normal','high'];
 const select=(v,values,field)=>{if(!values.includes(v))throw new HttpError(400,'Invalid '+field);return v};
 const category=v=>select(v,Object.keys(categories),'category');
 const expire=ms=>new Date(Date.now()+ms).toISOString();
-const mimeTypes={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json','.svg':'image/svg+xml'};
+const mimeTypes={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png'};
 
 function output(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
 async function body(req){let total=0;const chunks=[];for await(const c of req){total+=c.length;if(total>8_200_000)throw new HttpError(413,'Payload too large');chunks.push(c)}try{return JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{throw new HttpError(400,'Invalid JSON')}}
@@ -144,7 +144,7 @@ export async function createApp(config={}){
     if(req.method==='POST'){const key=(user?.id||req.socket.remoteAddress)+'|'+path;const entry=limits.get(key);const limit=['/api/login','/api/register','/api/verify','/api/password/forgot','/api/password/reset','/api/verification/resend'].includes(path)?12:90;const time=Date.now();if(limits.size>20000)for(const [k,v] of limits)if(v.until<time)limits.delete(k);if(!entry||entry.until<time)limits.set(key,{count:1,until:time+60000});else if(++entry.count>limit)throw new HttpError(429,'Too many requests');if(!(req.headers['content-type']||'').startsWith('application/json'))throw new HttpError(415,'JSON required')}
     const data=req.method==='POST'?await body(req):{};const result=await handler({req,res,user,data});return output(res,200,result);
    }
-   const allowed=['/','/index.html','/app.js','/styles.css','/manifest.json','/sw.js','/icon.svg'];if(req.method!=='GET'||!allowed.includes(path))throw new HttpError(404,'Not found');
+   const allowed=['/','/index.html','/app.js','/styles.css','/manifest.json','/sw.js','/icon.svg','/just-logo.png'];if(req.method!=='GET'||!allowed.includes(path))throw new HttpError(404,'Not found');
    const file=path==='/'?'index.html':path.slice(1);res.writeHead(200,{'Content-Type':mimeTypes[extname(file)]||'application/octet-stream','Cache-Control':'no-cache'});res.end(await readFile(join(root,file)));
   }catch(error){if(res.headersSent){res.end();return}if(error instanceof HttpError)return output(res,error.status,{error:error.message});console.error('Unexpected request failure:',error.code||error.name);output(res,500,{error:'Unexpected server error'})}
  });

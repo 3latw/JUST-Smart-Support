@@ -112,7 +112,7 @@ function authScreen(mode='login',email='',demoCode=''){
   ].map(([role,title])=>btn(title,()=>{auth.elements.identifier.value=role==='student'?'202600001':role+'@demo.test';auth.elements.password.value='DemoPass123!';auth.elements.password.focus()},'secondary')))));
  }
  const identity=el('section',{class:'auth-identity'},
-  el('div',{class:'auth-mark'},el('img',{src:'/icon.svg',alt:'',width:72,height:72})),
+  el('div',{class:'auth-mark'},el('img',{src:'/just-logo.png',alt:'',width:84,height:84})),
   el('h1',{},tx('جامعة العلوم والتكنولوجيا الأردنية','Jordan University of Science and Technology')),
   p(tx('منصة دعم الطلبة','Student Support Portal'),'auth-portal'));
  $('app').replaceChildren(el('div',{class:'login-layout'},identity,box));

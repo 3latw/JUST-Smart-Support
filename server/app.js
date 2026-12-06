@@ -89,7 +89,14 @@ export async function createApp(config={}){
  });
  register('POST','/api/verify',async({data})=>{const u=await one('SELECT * FROM users WHERE email=?',emailOf(data.email));if(!u)throw new HttpError(400,'Invalid verification');await consumeCode(u,'verify',data.code);await q('UPDATE users SET verified=1 WHERE id=?',u.id);return{ok:true}});
  register('POST','/api/verification/resend',async({data})=>{const u=await one('SELECT * FROM users WHERE email=?',emailOf(data.email));return u&&!u.verified?{ok:true,...await makeCode(u,'verify')}:{ok:true}});
- register('POST','/api/login',async({data,res})=>{const u=await one('SELECT * FROM users WHERE email=?',emailOf(data.email));if(!u||!checkPassword(String(data.password||''),u.password))throw new HttpError(401,'Invalid email or password');if(!u.verified)throw new HttpError(403,'Verify your email first');
+ register('POST','/api/login',async({data,res})=>{
+  const identifier=requireText(data.identifier ?? data.email,'Email or university ID',254);
+  const digits=identifier.replace(/[٠-٩۰-۹]/g,digit=>String(digit.charCodeAt(0)&15));
+  const u=/^[0-9]{3,30}$/.test(digits)
+   ? await one('SELECT * FROM users WHERE university_id=?',digits)
+   : await one('SELECT * FROM users WHERE email=?',emailOf(identifier));
+  if(!u||!checkPassword(String(data.password||''),u.password))throw new HttpError(401,'Invalid email or password');
+  if(!u.verified)throw new HttpError(403,'Verify your email first');
   const raw=token();await q('INSERT INTO sessions VALUES (?,?,?)',digest(raw),u.id,expire(7*86400000));
   res.setHeader('Set-Cookie','session='+raw+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800'+(config.secure?'; Secure':''));return{user:safeUser(u)};
  });

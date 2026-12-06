@@ -144,6 +144,13 @@ test('Complete workflow: verified account, roles, access, tickets, files, assess
   assert.equal((await student('/api/verify',{email:'a@example.test',code:reg.data.demoCode})).status,200);
   const login=await student('/api/login',{email:'a@example.test',password:'StrongPass123!'});assert.equal(login.data.user.role,'student');assert.equal(login.data.user.password,undefined);
  });
+ await t.test('student can sign in using a university ID and Arabic digits',async()=>{
+  for(const identifier of ['202600002','٢٠٢٦٠٠٠٠٢']){
+   const response=await student('/api/login',{identifier,password:'StrongPass123!'});
+   assert.equal(response.status,200);
+   assert.equal(response.data.user.email,'a@example.test');
+  }
+ });
  await t.test('staff and other student login',async()=>{for(const [c,email] of [[admin,'admin@demo.test'],[medical,'medical@demo.test'],[other,'student@demo.test']])assert.equal((await c('/api/login',{email,password:'DemoPass123!'})).status,200)});
  let ticket,secret,attachment;
  await t.test('create/classify tickets and validate attachments',async()=>{

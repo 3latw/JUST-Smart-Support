@@ -8,13 +8,13 @@ const cases = [
   'Check the announcement for your program in the admissions portal. If applications are open, create and activate an account, complete the application, and confirm it was submitted.'],
  ['registration',['admission'],['تفعيل طلب الالتحاق','ايميل التفعيل للقبول','رابط تفعيل القبول','فعل حساب التقديم','admission activation email'],
   'شيّك البريد غير المرغوب فيه وتأكد من عنوان البريد المستخدم لحساب التقديم. من بوابة الالتحاق بتقدر تطلب إعادة إرسال رابط التفعيل.',
-  'Check spam and confirm the email used for your admissions account. Use the portal to resend the activation link.'],
+  'Check spam and confirm the email used for your admissions account. Use the portal to resend the activation link.', ['قبول','التحاق','تفعيل']],
  ['registration',['unified','admissionFaq'],['استكمال القبول','طلعلي قبول موحد','قبلت بالتنسيق','قبولي موحد','unified admission'],
   'افتح صفحة استعلام القبول الموحد واتبع دليل الاستكمال لحالتك. بعد ما يظهر رقمك الجامعي تقدر تدخل على خدمات الطالب من رابط صفحة الاستعلام.',
   'Open the unified admission inquiry page and follow its completion guide. Once your student number appears, use the Student Services link on that page.'],
  ['registration',['major','admissionFaq','portal'],['تغيير تخصص','تغيير تخصصي','تحويل تخصص','تحويل تخصصي','اغير تخصصي','احول تخصصي','احول من تخصص','اغير تخصص','change my major','change major'],
   'راجع إعلان تغيير التخصص للفصل المطلوب وشوف إذا التقديم مفتوح لتخصصك. افحص خدمة تغيير التخصص في خدمات الطالب، وبعد التقديم تابع حالة الطلب. إذا انقبل، راجع إجراءات الاستكمال واحتساب المساقات.',
-  'Check the current change-of-major notice and the service in Student Services. Track the application and, if accepted, review completion and course-credit instructions.'],
+  'Check the current change-of-major notice and the service in Student Services. Track the application and, if accepted, review completion and course-credit instructions.', ['تخصص','تغيير']],
  ['registration',['equivalence','admissionFaq','portal'],['معادلة مواد','اعادل موادي','احتساب مساقات','احسب موادي','معادلة مساقات','معادلة مادة','transfer credit','course equivalency'],
   'إذا حوّلت تخصصك، شوف خيار احتساب المساقات تحت تغيير التخصص في خدمات الطالب. إذا درست المساق خارج الجامعة، راجع خيار المعادلة وتابع اعتماد الكلية من نفس البوابة.',
   'After a major change, check course-credit calculation under Change of Major. For courses taken elsewhere, use the equivalency service and track faculty approval.'],
@@ -59,7 +59,7 @@ const cases = [
   'Compare the result in Student Services with the course assessment and instructor announcement. Record the assessment, course, and section. Ask the instructor or department about the applicable review procedure.'],
  ['account',['learning','learningGuide','registration'],['المادة مش طالعة عالمودل','المواد مش مبينة بالاي ليرننغ','ما نزلت المادة عالاي لرننج','المساق مش ظاهر','مادة مش ظاهرة على التعليم الالكتروني','course missing in moodle','course missing from e-learning'],
   'اختَر منصة الفصل الصحيح من التعليم الإلكتروني وشيّك My courses بعد دخول Microsoft ببريد الجامعة. قارن مع المساقات المسجلة. إذا المادة مُسجّلة ومش ظاهرة بالمنصة، جهّز رمز المساق والشعبة للدعم.',
-  'Select the correct term and check My courses after signing in with your university email. Compare with Course Registration and note the course and section if they differ.'],
+  'Select the correct term and check My courses after signing in with your university email. Compare with Course Registration and note the course and section if they differ.', ['مودل']],
  ['account',['learningGuide','portal','itServices'],['ايميلي الجامعي','البريد الجامعي','ايميل الجامعة','outlook الجامعي','office 365','university email','student email'],
   'بتلاقي عنوان بريدك في خدمات الطالب ← معلومات الطالب ← البريد الإلكتروني. إذا الدخول لـ Microsoft ما زبط، تأكد إنك مختار حساب الجامعة. راجع قسم البريد الإلكتروني في خدمات مركز الحاسوب لخيارات المساعدة.',
   'Find your address in Student Services → Student Information → Email. If Microsoft sign-in fails, select your university account and consult the IT email guides.'],
@@ -86,16 +86,16 @@ const cases = [
   'Identify the start point and campus gate. Confirm the route with the operator and check student announcements for changes. Include the stop, date, and time in a request.'],
  ['student_affairs',['id','portal'],['طلعلي رفض على الصورة','صورة الهوية مرفوضة','صورة هويتي','طباعة الهوية المؤقتة','اطلع هويه جامعيه','اصدار الهوية الجامعية','student id photo','temporary student id'],
   'افتح خدمات الطالب ← معلومات الطالب ← الصور الشخصية. راجع تنسيق الصورة واحفظ النسخة المعدّلة وتأكد من وضوح الإثبات بالخانة المخصصة. تابع إشعار الاعتماد في البريد الجامعي، وبعده شيّك خيار طباعة الإشعار المؤقت.',
-  'In Student Services → Student Information → Personal Photos, check the photo crop and supporting ID image, then save. After the approval email, check the temporary ID print option.'],
+  'In Student Services → Student Information → Personal Photos, check the photo crop and supporting ID image, then save. After the approval email, check the temporary ID print option.', ['صوره','اصدار','موقته']],
  ['student_affairs',['id','contacts'],['ضاعت هويتي الجامعية','ضاع مني هويتي الجامعية','ضاع الكرت الجامعي','بدل فاقد هوية','lost student id','replacement student id'],
   'راجع دليل الهوية وأرسل لشؤون الطلبة استفسار بدل فاقد. حدّد إذا البطاقة مفقودة أو تالفة واسأل عن مكان الاستلام والرسوم الحالية. استخدم قناة الجامعة لتقديم أي وثائق مطلوبة.',
-  'Ask Student Affairs about replacing the student card. State whether it is lost or damaged, and confirm current fees and collection arrangements. Submit documents through the university’s official channel.'],
+  'Ask Student Affairs about replacing the student card. State whether it is lost or damaged, and confirm current fees and collection arrangements. Submit documents through the university’s official channel.', ['ضياع','تلف','فاقد']],
  ['student_affairs',['library','libraryHome'],['استعار كتاب','احجز كتاب','كيف اعير كتاب','كتاب معار','ادور على كتاب بالمكتبة','reserve a book','borrow a book'],
   'ابحث عن العنوان أو اسم المؤلف في فهرس المكتبة وخذ رقم الاستدعاء عشان تحدد مكانه. إذا النسخة معارة، اسأل كاونتر الإعارة عن حجزها بعد الإرجاع.',
   'Search the library catalog by title or author and note the call number. For a book already on loan, ask the circulation desk about reserving it.'],
  ['student_affairs',['libraryHome','library'],['تمديد استعارة','اجدد استعارة','تمديد اعارة','غرامة المكتبة','ضيعت كتاب المكتبة','renew library loan','library fine'],
   'من موقع المكتبة افتح خدمة التجديد واعرض الإعارات المسجلة عليك. إذا ما قبل التجديد أو ظهر بدل فقدان أو غرامة، راجع كاونتر الإعارة مع اسم الكتاب والحالة الظاهرة.',
-  'Open the library renewal service and check your loans. For a blocked renewal, lost book, or fine, contact circulation with the book title and status.'],
+  'Open the library renewal service and check your loans. For a blocked renewal, lost book, or fine, contact circulation with the book title and status.', ['تمديد','ضياع','غرامه']],
  ['student_affairs',['libraryHome','library'],['مصادر المكتبة الالكترونية','قواعد بيانات المكتبة','ابحاث من المكتبة','كتب الكترونية','library databases','library e-resources'],
   'افتح موقع مكتبة المئوية وابدأ من المصادر الإلكترونية أو البحث الموحد. إذا طلبت قاعدة البيانات دخول، اتبع رابط المكتبة للحساب أو الوصول من خارج الجامعة.',
   'Start with E-Resources or the library discovery search. If a database requires authentication, follow the library’s sign-in or off-campus access instructions.'],
@@ -127,27 +127,137 @@ const cases = [
 
 function searchable(text) {
  return normalizeSupportText(text).replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(/\s+/)
-  .map(word=>word.replace(/^(?:وال|بال|لل|ال)(?=\p{Script=Arabic}{3,}$)/u,'')).join(' ');
+  .map(word=>word.replace(/^(?:وعال|عال|وال|بال|لل|ال)(?=\p{Script=Arabic}{3,}$)/u,'')).join(' ');
 }
 
-const indexedCases=cases.map(([category,sources,phrases,ar,en])=>({
- category,sources,answer:{ar,en},phrases:phrases.map(searchable)
+// Normalize expressions that name the same service or action in student messages.
+const synonyms = [
+ ['تخصص','تخصصي','تخصصك','تخصصات','major'],
+ ['تغيير','تحويل','احول','اغير','اغيره','يغير','بغير','ابدله','ابدل','ابدلها','نقل تخصص','change','switch'],
+ ['شعبه','شعبتي','شعب','سكشن','سكشني','section','sections'],
+ ['موعد','موعدي','مواعيد','وقت','وقتي','ميعاد','متي','امتي','ايمتي','وينتا','date','time','deadline'],
+ ['امتحان','امتحاني','امتحانات','وامتحان','ميد','فاينل','كويز','exam','exams','test'],
+ ['غياب','غبت','تغيبت','ما حضرت','فاتني','راح علي','missed','absent'],
+ ['تعويضي','تكميلي','اعاده','بديل','makeup'],
+ ['ماده','مادتي','مواد','موادي','مساق','مساقي','مساقات','كورسات','كورس','course','courses'],
+ ['مودل','ايليرننغ','ايليرننق','ايليرنينق','ايليرنينغ','ايليرننج','ايلرننج','ايلرننغ','ايليرنق','اي ليرننغ','اي لرننج','تعلم الكتروني','تعليم الكتروني','moodle','lms','e learning','elearning'],
+ ['ظاهر','ظاهره','مبيني','مبين','مبينه','طالعه','طالع','طالعه','نازل','نازله','نازله','بظهر','بتبين','found','visible','appears'],
+ ['مش','مو','مب','موش','ما','not'],
+ ['بريد','بريدي','ايميل','ايميلي','ميل','email','mail'],
+ ['جامعي','جامعيه','جامعيتي','جامعه','university','campus'],
+ ['تلفون','تلفوني','موبايل','موبايلي','جوال','جوالي','هاتف','هاتفك','phone','mobile'],
+ ['استبدال','غيرت','بدلت','جديد','جديده','بديل جهاز','تغيير جهاز','switched','replaced'],
+ ['مصادقه','مصادقه ثنائيه','تحقق بخطوتين','تحقق','اثبات الدخول','authenticator','mfa','2fa','two factor authentication'],
+ ['رسوم','اقساط','قسط','مالي','ماليه','tuition','fees'],
+ ['دفع','دفعت','دفعتهم','يندفع','payment','paid'],
+ ['خصم','انخصم','انخصمت','انسحب','خصمو','خصموا','charged','charge'],
+ ['مرتين','مكرر','تكرر','مرات','twice','duplicate'],
+ ['هويه','هويتي','بطاقه','بطاقتي','كرت','كرتي','id','card'],
+ ['صوره','صورتي','صورتي الشخصيه','صورتها','photo','picture'],
+ ['رفض','رفضوها','رفضو','مرفوض','مرفوضه','ما قبلوها','ما قبلها','reject','rejected'],
+ ['ضياع','ضاع','ضاعت','فقدت','فقدان','ضايع','ضيعت','ضليت ادور','lost','missing'],
+ ['تلف','تالفه','اندعست','انكسرت','damaged'],
+ ['تمديد','امدد','بمدد','اجدد','تجديد','اطول','زيد مده','renew','extend','renewal'],
+ ['اعاره','استعاره','استعار','استعرته','مستعير','مستعاره','معار','قرضت كتاب','loan','borrow'],
+ ['كتاب','الكتاب','كتابي','كتب','book','books'],
+ ['مكتبه','library'],
+ ['منحه','منح','بعثه','ابتعاث','scholarship'],
+ ['سكن','اسكان','سكنات','سكني','اسكن','dorm','dormitory','housing'],
+ ['باص','باصات','حافله','حافلات','توصيله','مواصلات','نقل','bus','transport'],
+ ['شكوي','اشكي','شكاوي','شكاوى','اشتكي','complaint','complaints'],
+ ['كشف','بيان','سجل','transcript'],
+ ['علامات','علاماتي','علامتي','علامه','درجات','درجاتي','marks','grade','grades'],
+ ['اثبات','شهاده','افاده','وثيقه','enrollment certificate','certificate'],
+ ['طالب','طالبه','قيد','مقيد','مسجل','enrolled','student'],
+ ['معادله','اعادل','احتساب','احسب','equivalency','equivalence'],
+ ['تقديم','اقدم','بقدم','قدمت','تقدمت','اسوي','اعمل','ارفع','apply','application','submit'],
+ ['مشكله','مشكلتي','مشاكل','error','issue','problem','trouble']
+].flatMap(([term,...variants])=>variants.map(variant=>[searchable(variant),term]))
+ .sort((a,b)=>b[0].length-a[0].length);
+
+const filler=new Set('بدي ابي ابغى عايز اريد شو شنو ايش وش كيف ليش في وين وينه اللي الي يا انا عندي معي هيك بس من هو هي بي على ع عن مع اذا او و هل لما لو ان انه انها كثير كتير ممكن لازم صرت صارت صار شوفي طيب عند داخل بعد قبل عشان وبعدين the a an i my of to with in how what for on please it is can do from'.split(' '));
+
+function concepts(text){
+ let query=' '+searchable(text)+' ';
+ for(const [variant,term] of synonyms)query=query.replaceAll(' '+variant+' ',' '+term+' ');
+ return [...new Set(query.trim().split(/\s+/).filter(word=>word && !filler.has(word)))];
+}
+
+const indexedCases=cases.map(([category,sources,phrases,ar,en,anchors=[]],index)=>({
+ id:index+1,category,sources,answer:{ar,en},
+ anchors,
+ labels:{ar:phrases[0],en:phrases.find(phrase=>/^[a-z]/i.test(phrase))},
+ phrases:phrases.map(phrase=>({text:searchable(phrase),terms:concepts(phrase)}))
 }));
+const servicesToClarify = [
+ ['امتحان','جدول امتحانات','غبت عن الامتحان'],
+ ['هويه','طلعلي رفض على الصورة','ضاعت هويتي الجامعية'],
+ ['ماده','تغيير شعبة','المادة مش طالعة عالمودل']
+].map(([term,...labels])=>({term,options:labels.map(label=>indexedCases.find(entry=>entry.labels.ar===label))}));
+const frequencies=new Map();
+for(const entry of indexedCases){
+ for(const term of new Set(entry.phrases.flatMap(phrase=>phrase.terms))){
+  frequencies.set(term,(frequencies.get(term)||0)+1);
+ }
+}
+
+function oneTypo(term,word){
+ if(Math.min(term.length,word.length)<5 || Math.abs(term.length-word.length)>1 ||
+  !/^\p{Script=Arabic}+$/u.test(term+word))return false;
+ let prefix=0;
+ while(prefix<Math.min(term.length,word.length)&&term[prefix]===word[prefix])prefix++;
+ const a=term.slice(prefix);
+ const b=word.slice(prefix);
+ if(a.length===b.length)return a.slice(1)===b.slice(1) || (a[0]===b[1]&&a[1]===b[0]&&a.slice(2)===b.slice(2));
+ return a.length>b.length?a.slice(1)===b:b.slice(1)===a;
+}
+
+function similarity(term,words){
+ if(words.includes(term))return 1;
+ return words.some(word=>oneTypo(term,word)||(/ي$/.test(word)&&oneTypo(term+'ي',word))) ? 0.72 : 0;
+}
 
 export const justCaseCount=cases.length;
 
-export function findJustCase(question) {
+export function matchJustCases(question) {
  const query=' '+searchable(question)+' ';
- let best=null;
- let bestScore=0;
+ const terms=concepts(question);
+ const matches=[];
  for(const entry of indexedCases){
-  for(const phrase of entry.phrases){
-   // Complete phrases avoid confusing e.g. a login programming question with campus IT.
-   if(phrase.length>bestScore && query.includes(' '+phrase+' ')){
-    best=entry;
-    bestScore=phrase.length;
+  if(entry.labels.ar==='متى التسجيل' && terms.some(term=>['مكتب','office'].includes(term)))continue;
+  let best=0;
+  const anchorMatches=entry.anchors.filter(anchor=>similarity(anchor,terms)>0).length;
+  for(const {text,terms:expected} of entry.phrases){
+   if(query.includes(' '+text+' ')){
+    best=Math.max(best,20+text.length/12);
+    continue;
    }
+   if(expected.length<2 || (entry.anchors.length&&!anchorMatches))continue;
+   const matched=expected.map(term=>[term,similarity(term,terms)])
+    .filter(([,confidence])=>confidence>0);
+   if(matched.length<2 || matched.length/expected.length<.66 || !matched.some(([,confidence])=>confidence===1))continue;
+   const strength=matched.reduce((sum,[term,confidence])=>sum+confidence*(1+Math.log2(indexedCases.length/(frequencies.get(term)||1))),0);
+   best=Math.max(best,8*matched.length/expected.length+strength/2+anchorMatches*1.3);
   }
+  if(best)matches.push({entry,score:best});
  }
- return best;
+ matches.sort((a,b)=>b.score-a.score);
+ const [first,second]=matches;
+ if(!first){
+  const needsDetail=terms.includes('مشكله') || terms.includes('مش') || terms.length===1;
+  const service=needsDetail && servicesToClarify.find(({term})=>terms.includes(term));
+  return {closest:null,options:service?service.options:[]};
+ }
+ if(second && first.score-second.score<1.1)return {closest:null,options:[first.entry,second.entry]};
+ return {closest:first.entry,options:[],exact:first.score>=20};
+}
+
+export function findJustCase(question) {
+ return matchJustCases(question).closest;
+}
+
+export function candidateJustCases(category,question) {
+ if(category!=='general')return indexedCases.filter(entry=>entry.category===category);
+ const terms=concepts(question);
+ return terms.some(term=>['جامعي','طالب','تسجيل','مودل'].includes(term)) ? indexedCases : [];
 }

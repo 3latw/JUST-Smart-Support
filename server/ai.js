@@ -1,6 +1,6 @@
 import {asksTiming,interpretSupportTurn,mentionsLearning,supportGuidance} from './assistant-guidance.js';
 import {justReferences} from './just-guides.js';
-import {findJustCase} from './just-cases.js';
+import {candidateJustCases,findJustCase,matchJustCases} from './just-cases.js';
 import {safeTicketSummary,studentTopic,supportDepartments,supportOutcome} from './student-support.js';
 
 export const categories={
@@ -30,10 +30,11 @@ function words(text){
  return tokens.filter(token => token.length > 2 && !stopWords.has(token))
   .map(token => token.replace(/^(?:وال|بال|لل|ال)(?=\p{Script=Arabic}{3,}$)/u, ''));
 }
+const mentionsDemo=text=>/\bdemo\b|تجريب/.test(normalize(text));
 export function classify(text){const normalized=normalize(text);const matches=Object.entries(categories).map(([category,terms])=>({category,score:terms.filter(t=>normalized.includes(normalize(t))).length})).sort((a,b)=>b.score-a.score); const winner=matches[0];return{category:winner.score?winner.category:'general',priority:/urgent|deadline|عاجل|فوري|اليوم/i.test(normalized)?'high':'normal',mode:'local',reviewRequired:true}}
 export function retrieve(question,docs){
  const query = new Set(words(question));
- const asksForDemo = /\bdemo\b|تجريب/.test(normalize(question));
+ const asksForDemo = mentionsDemo(question);
  const candidates = docs.filter(doc => asksForDemo || !doc.source.startsWith('Ollama demo fixture'));
  const scored = [];
  for (const doc of candidates) {
@@ -70,7 +71,14 @@ export async function answer(question,docs,config={}){
  const previousReply = history.findLast(turn => turn.role === 'assistant')?.content || '';
  const conversationQuestion = [...previousQuestions,question].join('\n');
  const interpreted = interpretSupportTurn(question,previousQuestions.join('\n'),previousReply);
- const knownCase = findJustCase(question);
+ const currentMatch = mentionsDemo(question)?{closest:null,options:[]}:matchJustCases(question);
+ const languageQuestion = normalize(question).trim().replace(/[.!؟?]+$/,'');
+ const firstOption = /^(?:(?:رقم|خيار|الخيار) )?(?:الاول|الاولى|1|١|first|one)$/.test(languageQuestion);
+ const secondOption = /^(?:(?:رقم|خيار|الخيار) )?(?:الثاني|الثانية|2|٢|second|two)$/.test(languageQuestion);
+ const choosingOption = (firstOption||secondOption) && /^(?:بتقصد الحالة الأولى ولا الثانية؟|Do you mean the first or second case\?)/.test(previousReply);
+ const chosenCase = choosingOption ? matchJustCases(previousQuestions.at(-1)||'').options[firstOption?0:1] : null;
+ const useCurrentCase = currentMatch.exact || !interpreted?.step || interpreted.category===currentMatch.closest?.category;
+ const knownCase = chosenCase || (useCurrentCase?currentMatch.closest:null);
  const previousCase = previousQuestions.toReversed().map(findJustCase).find(Boolean);
  const topic = studentTopic(question);
  const previousTopic = previousQuestions.toReversed().map(studentTopic).find(Boolean);
@@ -82,7 +90,9 @@ export async function answer(question,docs,config={}){
    return match?.category || (inferred==='general'?null:inferred);
   }).find(Boolean);
  const nonSupportQuestion = /\b(?:cplusplus|javascript|python)\b|C\s*\+\s*\+|سي\s*بلس\s*بلس|اشرح.{0,30}(?:الفرق|معنى)|\bexplain (?:the difference|how)\b/i.test(question);
- const category = currentCategory === 'general' && !knownCase && !nonSupportQuestion ? previousCategory || 'general' : currentCategory;
+ const choices = !nonSupportQuestion && !interpreted?.step ? currentMatch.options : [];
+ const ambiguousCategory = choices.length ? (choices[0].category===choices[1].category ? choices[0].category : 'general') : null;
+ const category = ambiguousCategory || (currentCategory === 'general' && !knownCase && !nonSupportQuestion ? previousCategory || 'general' : currentCategory);
  const ar = config.lang === 'ar' || (config.lang !== 'en' && /\p{Script=Arabic}/u.test(conversationQuestion));
  const explicitOutcome = supportOutcome(question);
  const handoffStep = ['missingLink','privateWindowFailed','scheduleRetry','allSectionsFull','timing'].includes(interpreted?.step);
@@ -90,25 +100,32 @@ export async function answer(question,docs,config={}){
  const guidance = supportGuidance(conversationQuestion,category,config.lang,question,interpreted?.step);
  const activeTopic = topic || (explicitOutcome === 'needs-support' && previousTopic?.category===category ? previousTopic : null);
  const referenceCase = knownCase || (explicitOutcome==='needs-support' && previousCase?.category===category ? previousCase : null);
- const referencesFor = key => justReferences({category:key,topic:activeTopic?.category===key?activeTopic.key:undefined,
+ const referencesFor = (key,matchedCase=referenceCase) => justReferences({category:key,topic:activeTopic?.category===key?activeTopic.key:undefined,
   step:interpreted?.step,learning:mentionsLearning(currentCategory==='general'||currentCategory===previousCategory?conversationQuestion:question),
   timing:asksTiming(currentCategory==='general'?conversationQuestion:question),lang:ar?'ar':'en',
-  caseSources:referenceCase?.category===key?referenceCase.sources:undefined});
+  caseSources:matchedCase?.category===key?matchedCase.sources:undefined});
 
- function finish(response, outcome, modelCategory){
-  const proposed = category === 'general' && !knownCase && !nonSupportQuestion && Object.hasOwn(supportDepartments,modelCategory) ? modelCategory : category;
+ function finish(response, outcome, modelCategory, matchedCase){
+  const proposed = matchedCase?.category || (category === 'general' && !knownCase && !nonSupportQuestion && Object.hasOwn(supportDepartments,modelCategory) ? modelCategory : category);
   const department=supportDepartments[proposed][ar?0:1];
   const status = explicitOutcome || outcome;
   const offerTicket = status !== 'resolved';
   const canDraft = offerTicket && !sensitiveCategory(proposed);
-  const relevantQuestions = (knownCase || currentCategory !== 'general') && currentCategory !== previousCategory ? [question] : [...previousQuestions.slice(-2),question];
-  return {...response,category:proposed,links:offerTicket?referencesFor(proposed).map(({title,url})=>({title,url})):[],support:{department,status,offerTicket,
+  const isNewIssue = !chosenCase && (knownCase || currentCategory !== 'general') && currentCategory !== previousCategory;
+  const relevantQuestions = isNewIssue ? [question] : [...previousQuestions.slice(-2),question];
+  return {...response,category:proposed,links:offerTicket?referencesFor(proposed,matchedCase).map(({title,url})=>({title,url})):[],support:{department,status,offerTicket,
    ...(offerTicket ? {draft:{title:ar?'طلب دعم — '+department:'Support request — '+department,
     description:canDraft?safeTicketSummary(relevantQuestions.join('\n')):''}} : {})}};
  }
 
  if (explicitOutcome==='resolved') return finish({answer:ar?'تمام، منيح إنها زبطت. إذا صار معك إشي ثاني احكيلي.':'Glad it worked. Let me know if anything else comes up.',sources:[],mode:'guidance'},'resolved');
  if (knownCase) return finish({answer:knownCase.answer[ar?'ar':'en'],sources:[],mode:'guidance'},'try-step');
+ if (choices.length) {
+  const lang=ar?'ar':'en';
+  const labels=choices.map(entry=>entry.labels[lang]);
+  return finish({answer:(ar?'بتقصد الحالة الأولى ولا الثانية؟':'Do you mean the first or second case?')+
+   '\n1. '+labels[0]+'\n2. '+labels[1],sources:[],mode:'clarify'},'clarify');
+ }
  if (referenceCase && !interpreted?.step) return finish({answer:ar
   ? 'بما إن الخطوة الأولى ما نفعت، افتح نفس الخدمة من الرابط الرسمي تحت الرد. شوف إذا المشكلة إن الخيار مش ظاهر، أو ظهر خطأ، أو الطلب لسه قيد المراجعة. إذا بدها متابعة من القسم، اذكر أي حالة ظهرت وشو جرّبت بالطلب.'
   : 'Since the first step did not work, reopen the service from its official link below. Check whether an option is missing, there is an error, or the request is pending. If the department needs to check, include what you saw and tried in the ticket.',sources:[],mode:'guidance'},'needs-support');
@@ -131,7 +148,7 @@ export async function answer(question,docs,config={}){
  const modelHistory = history.map(turn => turn.role === 'user' ? {...turn,content:clarifyProgrammingNames(turn.content)} : turn);
  const formatInstruction = 'Return one JSON object with keys answer, category, outcome. answer is your short reply. category must be one of '+Object.keys(supportDepartments).join(', ')+'. Use student_affairs for financial and campus services, and course for issues with classes or assessments. outcome is answered, try-step (an actionable step to try), clarify (one targeted question), or needs-support (you cannot solve it, lack evidence, or staff must check it). If asked for a university-specific procedure, deadline or contact and the excerpts do not contain it, say you cannot verify it and set outcome to needs-support. Never say a ticket was sent.';
  const messages = [{role:'system',content:`${instructions}\n${formatInstruction}\n${ar ? 'مقتطفات المصادر المعتمدة:' : 'Approved source excerpts:'} ${reference}\n${ar ? 'خطوات دعم ممكن تساعد:' : 'Relevant general helpdesk steps:'} ${safeSteps}`},...modelHistory,{role:'user',content:clarifyProgrammingNames(question)}];
- const protectedTopic = [category,...previousQuestions.map(text => studentTopic(text)?.category || classify(text).category)].some(sensitiveCategory);
+ const protectedTopic = [category,...previousQuestions.map(text => findJustCase(text)?.category || studentTopic(text)?.category || classify(text).category)].some(sensitiveCategory);
  const accept=(content,mode)=>{
   const reply=modelReply(content);
   if (!reply || /^(?:insufficient_source\b|(?:اعتذر|عذرا)[،,.]?\s*(?:لكنني\s+)?(?:لا استطيع|لم اتمكن)|i (?:cannot|can.t) (?:help|assist))/i.test(normalize(reply.answer)) || /الاداره المدرسيه|الادارة المدرسية|school administration/i.test(normalize(reply.answer)))return null;
@@ -143,8 +160,24 @@ export async function answer(question,docs,config={}){
   const cloud = accept(await requestOpenAI(messages,config),'cloud-ai');
   if (cloud) return cloud;
  }
- const result = await requestOllama('chat',{messages,format:'json',options:{temperature:0.1,num_predict:320}},config);
- const local = accept(result?.message?.content,'local-ai');
+ const candidates = !nonSupportQuestion && !sources.length && !mentionsDemo(question) ? candidateJustCases(category,question) : [];
+ const localMessages=candidates.length ? [
+  {...messages[0],content:messages[0].content+
+   '\nIf the student clearly describes one of these service cases in different words, add its numeric caseId to the JSON. Leave caseId unset for vague or unrelated questions. Do not choose based only on the department. Cases: '+
+   JSON.stringify(candidates.map(entry=>({id:entry.id,ar:entry.labels.ar,en:entry.labels.en})))},
+  ...messages.slice(1)
+ ] : messages;
+ const result = await requestOllama('chat',{messages:localMessages,format:'json',options:{temperature:0.1,num_predict:320}},config);
+ const content=result?.message?.content;
+ const caseId=modelReply(content)?.caseId;
+ const suggested=candidates.find(entry=>entry.id===caseId);
+ if(suggested) {
+  const lang=ar?'ar':'en';
+  const label=suggested.labels[lang];
+  return finish({answer:(ar?'إذا قصدك «'+label+'»، جرّب التالي.':'If you mean “'+label+'”, try this.')+'\n'+suggested.answer[lang],
+   sources:[],mode:'local-ai'},'try-step',undefined,suggested);
+ }
+ const local = accept(content,'local-ai');
  if (local) return local;
  if (!sources.length) return finish(guidance,'needs-support');
  // Approved public excerpts only; never user text or private tickets.

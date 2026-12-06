@@ -186,6 +186,53 @@ test('bundled university cases recognize dialect, keep official links, and work 
  assert.ok(follow.links.some(({url})=>url.includes('ID=867')));
  assert.match(follow.support.draft.description,/أحول تخصصي/);
 });
+test('assistant matches new word order, typos and dialect to saved university cases',async()=>{
+ const examples=[
+  ['انا بدي التخصص اللي انا فيه ابدله','ID=867'],
+  ['تخسصي حاب اغيره','ID=867'],
+  ['حابب أجيب إفادة إنو لسا مقيد','/stuservices'],
+  ['بالمودل عندي كورس مش مبين','elearn.just.edu.jo'],
+  ['تلفوني جديد وما بقدر أعمل تحقق بخطوتين','/cic/Pages/Services.aspx'],
+  ['الكتاب اللي استعرته بدي أطوّل مدته','/library/Pages/default.aspx'],
+  ['انا بس بدي اسوي شكوى ما لقيت وين','complaintsandsuggestions']
+ ];
+ for(const [question,url] of examples){
+  const result=await answer(question,[],{ollamaModel:'unused',fetcher:async()=>assert.fail('Matched wording should use the saved case')});
+  assert.ok(result.links.some(link=>link.url.includes(url)),question);
+  assert.equal(result.support.draft.description,question);
+ }
+ assert.equal(findJustCase('اشرح شو بعني unit test في JavaScript'),null);
+ assert.equal(findJustCase('المواد مش زابطة'),null);
+});
+test('assistant clarifies ambiguous cases and follows the selected option',async()=>{
+ const question='عندي مشكلة بالامتحان';
+ const first=await answer(question,[]);
+ assert.equal(first.mode,'clarify');
+ assert.match(first.answer,/جدول امتحانات/);
+ assert.match(first.answer,/غبت عن الامتحان/);
+ const selected=await answer('الثاني',[],{history:[{role:'user',content:question},{role:'assistant',content:first.answer}]});
+ assert.equal(selected.category,'course');
+ assert.match(selected.answer,/الامتحان التكميلي/);
+ assert.ok(selected.links.some(link=>link.url.includes('Student-Regulations.aspx')));
+ assert.match(selected.support.draft.description,/عندي مشكلة بالامتحان/);
+});
+test('Ollama can select a saved case for new university wording only from offered cases',async()=>{
+ const question='من يوم رجعت الجامعة مش عارف كيف ارجع اموري';
+ const match=await answer(question,[],{ollamaModel:'test',fetcher:async(_url,options)=>{
+  const prefix='Cases: ';
+  const system=JSON.parse(options.body).messages[0].content;
+  const choices=JSON.parse(system.slice(system.lastIndexOf(prefix)+prefix.length));
+  return Response.json({message:{content:JSON.stringify({answer:'Possible student service.',caseId:choices.find(choice=>choice.ar==='طلب فصل اضافي').id})}});
+ }});
+ assert.equal(match.category,'registration');
+ assert.match(match.answer,/طلب فصل إضافي/);
+ assert.ok(match.links.some(link=>link.url.includes('FAQ.aspx')));
+ const outside=await answer(question,[],{ollamaModel:'test',fetcher:async()=>Response.json({message:{
+  content:JSON.stringify({answer:'احكيلي شو المشكلة بالضبط.',caseId:9999})
+ }})});
+ assert.equal(outside.category,'general');
+ assert.deepEqual(outside.links,[]);
+});
 test('assistant accepts model routing for novel issues and rejects unknown departments',async()=>{
  const model=category=>({ollamaModel:'test',fetcher:async()=>Response.json({
   message:{content:JSON.stringify({answer:'بدها مراجعة من موظف بالقسم.',category,outcome:'needs-support'})}

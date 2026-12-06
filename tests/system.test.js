@@ -193,6 +193,7 @@ test('assistant matches new word order, typos and dialect to saved university ca
   ['حابب أجيب إفادة إنو لسا مقيد','/stuservices'],
   ['بالمودل عندي كورس مش مبين','elearn.just.edu.jo'],
   ['تلفوني جديد وما بقدر أعمل تحقق بخطوتين','/cic/Pages/Services.aspx'],
+  ['موقوف من الجامعة أكاديميا واحتاج اطلب استمرار لفصل واحد كفرصة أخيرة','FAQ.aspx'],
   ['الكتاب اللي استعرته بدي أطوّل مدته','/library/Pages/default.aspx'],
   ['انا بس بدي اسوي شكوى ما لقيت وين','complaintsandsuggestions']
  ];

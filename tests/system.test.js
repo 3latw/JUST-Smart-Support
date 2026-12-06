@@ -179,6 +179,38 @@ test('assistant discards the generic Arabic model refusal seen in a conversation
  assert.match(response.answer,/تسجيل المساقات/);
  assert.doesNotMatch(response.answer,/لم أفهم/);
 });
+test('assistant searches university terminology and official guide text without a model',async()=>{
+ const examples=[
+  ['شو يعني منسحب؟','registration',/مسجّل عليه انسحاب/,'/calendar/'],
+  ['شو فرق السحب والاضافه عن الاسقاط','registration',/موعد منفصل/,'CoursesRegistration.pdf'],
+  ['ايش المقصود برقم السطر ورقم السكشن؟','registration',/رقم الشعبة يحدد/,'CoursesRegistration.pdf'],
+  ['شو قصدهم غير مكتمل','course',/متطلب تقييم/,'Student-Regulations.aspx'],
+  ['ألاقي كاونتر الإعارة وين؟','student_affairs',/حجز كتاب معار/,'faq.aspx'],
+  ['What does prerequisite mean?','registration',/course requirement/,'CoursesRegistration.pdf']
+ ];
+ for(const [question,category,excerpt,url] of examples){
+  const result=await answer(question,[]);
+  assert.equal(result.category,category,question);
+  assert.match(result.answer,excerpt,question);
+  assert.ok(result.links.some(link=>link.url.includes(url)),question);
+ }
+ const unknown=await answer('شو يعني الزرنوفاج؟',[]);
+ assert.equal(unknown.mode,'clarify');
+ assert.match(unknown.answer,/ما لقيت تعريف واضح/);
+});
+test('approved knowledge search matches equivalent terms and ranks the relevant passage',async()=>{
+ const docs=[
+  {title:'دليل الحساب',source:'Approved IT guide',content:'افتح صفحة الطالب.\n\nعند تغيير وسيلة المصادقة الثنائية راجع الدعم التقني.'},
+  {title:'الرسوم',source:'Fee handbook',content:'الدفع من البوابة المالية.'}
+ ];
+ const findings=retrieve('الـ 2FA ما عم يشتغل',docs);
+ assert.equal(findings.length,1);
+ assert.equal(findings[0].source,'Approved IT guide');
+ assert.match(findings[0].excerpt,/المصادقة الثنائية/);
+ const response=await answer('الـ 2FA ما عم يشتغل',docs);
+ assert.equal(response.category,'account');
+ assert.equal(response.sources[0].source,'Approved IT guide');
+});
 test('bundled university cases recognize dialect, keep official links, and work without Ollama',async()=>{
  assert.ok(justCaseCount>=40);
  const questions=[

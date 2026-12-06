@@ -1,12 +1,13 @@
 import {asksTiming,interpretSupportTurn,mentionsLearning,supportGuidance} from './assistant-guidance.js';
-import {justReferences} from './just-guides.js';
+import {justKnowledgeDocuments,justReferences} from './just-guides.js';
 import {candidateJustCases,findJustCase,matchJustCases} from './just-cases.js';
 import {safeTicketSummary,studentTopic,supportDepartments,supportOutcome} from './student-support.js';
+import {asksForTerm,indexKnowledge,searchKnowledge} from './knowledge-search.js';
 
 export const categories={
  registration:['register','registration','enroll','withdraw','تسجيل','انسحاب','سحب','إضافة','اضافه'],
  course:['course','lecture','exam','mark','grade','مادة','محاضرة','امتحان','علامة','درجات'],
- account:['login','sign in','password','account','portal','e-learning','حساب','كلمة المرور','دخول','ايميل','إيميل','باسورد','ايليرننغ','اليرننغ','مودل','مش قادر افوت'],
+ account:['login','sign in','password','account','portal','e-learning','2fa','two-factor authentication','المصادقة الثنائية','التحقق بخطوتين','حساب','كلمة المرور','دخول','ايميل','إيميل','باسورد','ايليرننغ','اليرننغ','مودل','مش قادر افوت'],
  schedule:['schedule','timetable','conflict','جدول','تعارض','موعد'],
  student_affairs:['student affairs','scholarship','fees','financial','شؤون','منحة','رسوم'],
  medical:['medical','clinic','doctor','health','صحي','طبيب','عيادة','مرض'],
@@ -14,7 +15,6 @@ export const categories={
  general:[]
 };
 const normalize=s=>String(s).toLowerCase().normalize('NFKC').replace(/[\u064b-\u065f]/g,'').replace(/[أإآ]/g,'ا');
-const stopWords = new Set('what when where which how can could should the a an i is are do does of to in for and or my please you شو شنو ايش كيف ليش وين متى ما هل من في على الى عن مع عند انا عندي الي اللي ممكن بدي لو او'.split(' '));
 const programmingAliases = [
  [/سي\s*(?:بلس\s*بلس|\+\s*\+)/giu,'C++'],
  [/جافا\s*سكربت|جافا\s*سكريبت/giu,'JavaScript'],
@@ -25,32 +25,16 @@ const programmingAliases = [
 function clarifyProgrammingNames(text){
  return programmingAliases.reduce((question,[alias,language]) => question.replace(alias,` ${language} `),text);
 }
-function words(text){
- const tokens = normalize(text).match(/[\p{L}\p{N}]+/gu) || [];
- return tokens.filter(token => token.length > 2 && !stopWords.has(token))
-  .map(token => token.replace(/^(?:وال|بال|لل|ال)(?=\p{Script=Arabic}{3,}$)/u, ''));
-}
 const mentionsDemo=text=>/\bdemo\b|تجريب/.test(normalize(text));
+const officialKnowledge=Object.fromEntries(['ar','en'].map(lang=>{
+ const documents=justKnowledgeDocuments(lang);
+ return [lang,{guides:indexKnowledge(documents),terms:indexKnowledge(documents.filter(doc=>doc.definition))}];
+}));
 export function classify(text){const normalized=normalize(text);const matches=Object.entries(categories).map(([category,terms])=>({category,score:terms.filter(t=>normalized.includes(normalize(t))).length})).sort((a,b)=>b.score-a.score); const winner=matches[0];return{category:winner.score?winner.category:'general',priority:/urgent|deadline|عاجل|فوري|اليوم/i.test(normalized)?'high':'normal',mode:'local',reviewRequired:true}}
 export function retrieve(question,docs){
- const query = new Set(words(question));
  const asksForDemo = mentionsDemo(question);
  const candidates = docs.filter(doc => asksForDemo || !doc.source.startsWith('Ollama demo fixture'));
- const scored = [];
- for (const doc of candidates) {
-  const titleTerms = new Set(words(doc.title));
-  const excerpts = doc.content.split(/\n{2,}/).flatMap(p => p.match(/[\s\S]{1,1000}/g) || []);
-  for (const excerpt of excerpts) {
-   const excerptTerms = new Set(words(excerpt));
-   let score = 0;
-   for (const term of query) {
-    if (titleTerms.has(term)) score += 2;
-    if (excerptTerms.has(term)) score += 1;
-   }
-   if (score) scored.push({title:doc.title,source:doc.source,excerpt,score});
-  }
- }
- return scored.sort((a,b) => b.score-a.score).slice(0,3).map(({score,...source}) => source);
+ return searchKnowledge(question,indexKnowledge(candidates)).map(({title,source,excerpt})=>({title,source,excerpt}));
 }
 
 function modelReply(content){
@@ -89,11 +73,14 @@ export async function answer(question,docs,config={}){
    const inferred=interpretSupportTurn(text)?.category || studentTopic(text)?.category || classify(text).category;
    return match?.category || (inferred==='general'?null:inferred);
   }).find(Boolean);
- const nonSupportQuestion = /\b(?:cplusplus|javascript|python)\b|C\s*\+\s*\+|سي\s*بلس\s*بلس|اشرح.{0,30}(?:الفرق|معنى)|\bexplain (?:the difference|how)\b/i.test(question);
+ const programmingQuestion = /\b(?:cplusplus|javascript|python)\b|\bC\s*\+\s*\+|\bC#/i.test(clarifyProgrammingNames(question));
+ const nonSupportQuestion = programmingQuestion || /اشرح.{0,30}(?:الفرق|معنى)|\bexplain (?:the difference|how)\b/i.test(question);
  const choices = !nonSupportQuestion && !interpreted?.step ? currentMatch.options : [];
  const ambiguousCategory = choices.length ? (choices[0].category===choices[1].category ? choices[0].category : 'general') : null;
  const category = ambiguousCategory || (currentCategory === 'general' && !knownCase && !nonSupportQuestion ? previousCategory || 'general' : currentCategory);
  const ar = config.lang === 'ar' || (config.lang !== 'en' && /\p{Script=Arabic}/u.test(conversationQuestion));
+ const lang=ar?'ar':'en';
+ const termRequest=asksForTerm(question);
  const explicitOutcome = supportOutcome(question);
  const handoffStep = ['missingLink','privateWindowFailed','scheduleRetry','allSectionsFull','timing'].includes(interpreted?.step);
  const sensitiveCategory = key => ['medical','mental_health'].includes(key);
@@ -113,12 +100,21 @@ export async function answer(question,docs,config={}){
   const canDraft = offerTicket && !sensitiveCategory(proposed);
   const isNewIssue = !chosenCase && (knownCase || currentCategory !== 'general') && currentCategory !== previousCategory;
   const relevantQuestions = isNewIssue ? [question] : [...previousQuestions.slice(-2),question];
-  return {...response,category:proposed,links:offerTicket?referencesFor(proposed,matchedCase).map(({title,url})=>({title,url})):[],support:{department,status,offerTicket,
+  const links=offerTicket ? referencesFor(proposed,matchedCase).map(({title,url})=>({title,url})) : [];
+  return {...response,category:proposed,links,support:{department,status,offerTicket,
    ...(offerTicket ? {draft:{title:ar?'طلب دعم — '+department:'Support request — '+department,
     description:canDraft?safeTicketSummary(relevantQuestions.join('\n')):''}} : {})}};
  }
 
+ function fromOfficialGuide(hit){
+  return finish({answer:hit.excerpt,sources:[],mode:'guidance'},'answered',undefined,{category:hit.department==='general'?category:hit.department,sources:hit.keys});
+ }
+
  if (explicitOutcome==='resolved') return finish({answer:ar?'تمام، منيح إنها زبطت. إذا صار معك إشي ثاني احكيلي.':'Glad it worked. Let me know if anything else comes up.',sources:[],mode:'guidance'},'resolved');
+ if (termRequest && !programmingQuestion && !mentionsDemo(question)) {
+  const [term]=searchKnowledge(question,officialKnowledge[lang].terms,{requireEvidence:true});
+  if (term)return fromOfficialGuide(term);
+ }
  if (knownCase) return finish({answer:knownCase.answer[ar?'ar':'en'],sources:[],mode:'guidance'},'try-step');
  if (choices.length) {
   const lang=ar?'ar':'en';
@@ -134,6 +130,13 @@ export async function answer(question,docs,config={}){
  if (!sources.length && currentCategory === 'general' && previousQuestions.length) {
   sources = retrieve(conversationQuestion,docs);
  }
+ const officialMatches=(!nonSupportQuestion || (termRequest&&!programmingQuestion)) && !explicitOutcome && !mentionsDemo(question)
+  ? searchKnowledge(question,officialKnowledge[lang].guides,{requireEvidence:true}) : [];
+ const [closestGuide,nextGuide]=officialMatches;
+ if (!sources.length && (!activeTopic||termRequest) && closestGuide &&
+   (!nextGuide || closestGuide.score>=nextGuide.score*1.2) && (closestGuide.matched>=2 || termRequest)) {
+  return fromOfficialGuide(closestGuide);
+ }
  if (activeTopic && !sources.length) {
   const needsReview = sensitiveCategory(category) || ['payments','aid','records','campus','activities','id'].includes(activeTopic.key);
   return finish({...guidance,answer:activeTopic.guidance[ar?0:1],mode:'guidance'},needsReview?'needs-support':'try-step');
@@ -143,7 +146,8 @@ export async function answer(question,docs,config={}){
  const instructions = language === 'Arabic'
   ? 'أنت مساعد محادثة لطلبة جامعة العلوم والتكنولوجيا الأردنية. جاوب مباشرة وبعربي واضح. ابدأ بخطوات عملية للمشكلة، واذكر اسم الشاشة أو الخيار إذا هو موثّق. إذا في أكثر من احتمال، اعطِ خطوة مناسبة لكل حالة واضحة واسأل سؤال متابعة محدد عند الحاجة. لا تكتفي بالإحالة للدعم. لا تعيد الخطوات اللي جرّبها الطالب. في البرمجة استعمل اللغة المطلوبة وأعط مثالًا قصيرًا مكتملًا. حقائق الجامعة ومواعيدها من المصادر المعتمدة فقط. لا تخترع روابط أو جهات. ميّز البيانات التجريبية ولا تدّعي إنك فحصت موقعًا أو حسابًا. لا تطلب كلمات مرور أو رموز تحقق ولا تقدّم تشخيصًا طبيًا.'
   : 'You assist Jordan University of Science and Technology students. Start with concrete steps for the issue, including screen and option names when documented. When there are several likely causes, give a first step for each and ask one focused follow-up when needed. Do not merely refer the student to support. Move past steps already attempted. Use the programming language requested and give a short, complete example. Use only approved sources for university facts and dates. Do not invent links or offices. Label demo data and never claim to have checked a website or account. Do not request credentials or give medical diagnoses.';
- const reference = JSON.stringify([...sources,...referencesFor(category)].map(source => ({...source,excerpt:source.excerpt.slice(0,750)})));
+ const officialSources=officialMatches.map(({title,url,excerpt})=>({title,url,excerpt}));
+ const reference = JSON.stringify([...sources,...officialSources,...referencesFor(category)].map(source => ({...source,excerpt:source.excerpt.slice(0,750)})));
  const safeSteps = guidance.mode === 'guidance' ? guidance.answer : '';
  const modelHistory = history.map(turn => turn.role === 'user' ? {...turn,content:clarifyProgrammingNames(turn.content)} : turn);
  const formatInstruction = 'Return one JSON object with keys answer, category, outcome. answer is your short reply. category must be one of '+Object.keys(supportDepartments).join(', ')+'. Use student_affairs for financial and campus services, and course for issues with classes or assessments. outcome is answered, try-step (an actionable step to try), clarify (one targeted question), or needs-support (you cannot solve it, lack evidence, or staff must check it). If asked for a university-specific procedure, deadline or contact and the excerpts do not contain it, say you cannot verify it and set outcome to needs-support. Never say a ticket was sent.';
@@ -178,7 +182,20 @@ export async function answer(question,docs,config={}){
    sources:[],mode:'local-ai'},'try-step',undefined,suggested);
  }
  const local = accept(content,'local-ai');
- if (local) return local;
+ if (local) return officialSources.length ? {...local,links:[...new Map([...officialSources,...local.links]
+  .map(({title,url})=>[url,{title,url}])).values()].slice(0,3)} : local;
+ if (!sources.length && closestGuide && (guidance.mode==='clarify'||termRequest)) {
+  return finish({answer:ar
+   ? 'لقيت معلومات قريبة من سؤالك. '+closestGuide.excerpt+'\nإذا قصدك إجراء بحسابك، احكيلي اسم الخيار أو الرسالة اللي ظهرت.'
+   : 'I found related guidance. '+closestGuide.excerpt+'\nIf this concerns an action in your account, tell me the option name or message you saw.',
+  sources:[],mode:'guidance'},'clarify',undefined,{category:closestGuide.department==='general'?category:closestGuide.department,sources:closestGuide.keys});
+ }
+ if (!sources.length && termRequest && !programmingQuestion) {
+  return finish({answer:ar
+   ? 'ما لقيت تعريف واضح لهالمصطلح بالأدلة اللي عندي. اكتب المصطلح كامل زي ما ظهر، أو احكيلي بأي صفحة شفته.'
+   : 'I did not find a clear definition in the available guides. Share the term as it appears or tell me where you saw it.',
+   sources:[],mode:'clarify'},'clarify');
+ }
  if (!sources.length) return finish(guidance,'needs-support');
  // Approved public excerpts only; never user text or private tickets.
  const summary = await requestOpenAI([

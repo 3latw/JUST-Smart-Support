@@ -183,7 +183,7 @@ const synonyms = [
 
 const filler=new Set('بدي ابي ابغى عايز اريد شو شنو ايش وش كيف ليش في وين وينه اللي الي يا انا عندي معي هيك بس من هو هي بي على ع عن مع اذا او و هل لما لو ان انه انها كثير كتير ممكن لازم صرت صارت صار شوفي طيب عند داخل بعد قبل عشان وبعدين the a an i my of to with in how what for on please it is can do from'.split(' '));
 
-function concepts(text){
+export function supportConcepts(text){
  let query=' '+searchable(text)+' ';
  for(const [variant,term] of synonyms)query=query.replaceAll(' '+variant+' ',' '+term+' ');
  return [...new Set(query.trim().split(/\s+/).filter(word=>word && !filler.has(word)))];
@@ -193,7 +193,7 @@ const indexedCases=cases.map(([category,sources,phrases,ar,en,anchors=[]],index)
  id:index+1,category,sources,answer:{ar,en},
  anchors,
  labels:{ar:phrases[0],en:phrases.find(phrase=>/^[a-z]/i.test(phrase))},
- phrases:phrases.map(phrase=>({text:searchable(phrase),terms:concepts(phrase)}))
+ phrases:phrases.map(phrase=>({text:searchable(phrase),terms:supportConcepts(phrase)}))
 }));
 const servicesToClarify = [
  ['امتحان','جدول امتحانات','غبت عن الامتحان'],
@@ -227,7 +227,7 @@ export const justCaseCount=cases.length;
 
 export function matchJustCases(question) {
  const query=' '+searchable(question)+' ';
- const terms=concepts(question);
+ const terms=supportConcepts(question);
  const matches=[];
  for(const entry of indexedCases){
   if(entry.labels.ar==='متى التسجيل' && terms.some(term=>['مكتب','office'].includes(term)))continue;
@@ -264,6 +264,6 @@ export function findJustCase(question) {
 
 export function candidateJustCases(category,question) {
  if(category!=='general')return indexedCases.filter(entry=>entry.category===category);
- const terms=concepts(question);
+ const terms=supportConcepts(question);
  return terms.some(term=>['جامعي','طالب','تسجيل','مودل'].includes(term)) ? indexedCases : [];
 }

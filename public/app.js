@@ -185,10 +185,12 @@ const screens={
    const sources=turn.sources?.length ? el('details',{class:'assistant-sources'},
     el('summary',{},tx('المصادر','Sources')),
     ...turn.sources.map(source=>el('div',{class:'list-item'},el('strong',{},source.title),p(source.source,'muted'),p(source.excerpt)))) : null;
+   const links=turn.links?.length ? el('ul',{class:'assistant-links','aria-label':tx('روابط من موقع الجامعة','Official university links')},
+    ...turn.links.map(({title,url})=>el('li',{},el('a',{href:url,target:'_blank',rel:'noopener noreferrer'},title)))) : null;
    const support=turn.support;
    const next=support ? el('div',{class:'assistant-next-step'},
     el('span',{class:'assistant-department'},tx('القسم المقترح','Suggested department'),el('b',{},support.department)),
-    support.offerTicket ? p(tx('المشكلة بحاجة متابعة. أقترح تفتح طلب للقسم المختص.','This needs follow-up. I suggest opening a ticket for this department.'),'muted') : null,
+    support.offerTicket ? p(tx('إذا ما فادك الحل، جهّز طلب دعم للقسم المقترح.','If the solution didn’t help, prepare a support ticket for the suggested department.'),'muted') : null,
     support.offerTicket ? btn(tx('جهّز طلب دعم','Prepare a support ticket'),()=>{
      ticketCategory=turn.category;
      ticketDraft=support.draft || null;
@@ -196,7 +198,7 @@ const screens={
      render();
     },'secondary') : null) : null;
    return el('article',{class:'assistant-bubble '+(isUser?'from-user':'from-assistant')},
-    el('strong',{},isUser?tx('أنت','You'):tx('المساعد','Assistant')),el('p',{dir:'auto'},turn.content),sources,next);
+    el('strong',{},isUser?tx('أنت','You'):tx('المساعد','Assistant')),el('p',{dir:'auto'},turn.content),links,sources,next);
   }
 
   let rendered=0;
@@ -227,7 +229,7 @@ const screens={
     const history=chat.turns.slice(-7,-1).map(({role,content})=>({role,content}));
     const response=await api('/assistant',{question:latest.content,history,lang,allowCloudChat:chat.allowCloudChat});
     chat.category=response.category || 'general';
-    chat.turns.push({role:'assistant',content:response.answer,sources:response.sources,support:response.support,category:response.category});
+    chat.turns.push({role:'assistant',content:response.answer,sources:response.sources,links:response.links,support:response.support,category:response.category});
    } catch {
     chat.error=tx('تعذّر جلب الرد. جرّب مرة ثانية.','Could not get a reply. Please try again.');
    } finally {

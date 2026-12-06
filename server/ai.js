@@ -1,4 +1,5 @@
-import {interpretSupportTurn,supportGuidance} from './assistant-guidance.js';
+import {asksTiming,interpretSupportTurn,mentionsLearning,supportGuidance} from './assistant-guidance.js';
+import {justReferences} from './just-guides.js';
 import {safeTicketSummary,studentTopic,supportDepartments,supportOutcome} from './student-support.js';
 
 export const categories={
@@ -77,19 +78,22 @@ export async function answer(question,docs,config={}){
  const category = currentCategory === 'general' && !nonSupportQuestion ? previousCategory || 'general' : currentCategory;
  const ar = config.lang === 'ar' || (config.lang !== 'en' && /\p{Script=Arabic}/u.test(conversationQuestion));
  const explicitOutcome = supportOutcome(question);
- const handoffStep = ['missingLink','privateWindowFailed','allSectionsFull','timing'].includes(interpreted?.step);
+ const handoffStep = ['missingLink','privateWindowFailed','scheduleRetry','allSectionsFull','timing'].includes(interpreted?.step);
  const sensitiveCategory = key => ['medical','mental_health'].includes(key);
  const guidance = supportGuidance(conversationQuestion,category,config.lang,question,interpreted?.step);
  const activeTopic = topic || (explicitOutcome === 'needs-support' && previousTopic?.category===category ? previousTopic : null);
+ const referencesFor = key => justReferences({category:key,topic:activeTopic?.category===key?activeTopic.key:undefined,
+  step:interpreted?.step,learning:mentionsLearning(currentCategory==='general'||currentCategory===previousCategory?conversationQuestion:question),
+  timing:asksTiming(currentCategory==='general'?conversationQuestion:question),lang:ar?'ar':'en'});
 
  function finish(response, outcome, modelCategory){
   const proposed = category === 'general' && !nonSupportQuestion && Object.hasOwn(supportDepartments,modelCategory) ? modelCategory : category;
   const department=supportDepartments[proposed][ar?0:1];
   const status = explicitOutcome || outcome;
-  const offerTicket = status === 'needs-support';
+  const offerTicket = status !== 'resolved';
   const canDraft = offerTicket && !sensitiveCategory(proposed);
   const relevantQuestions = currentCategory !== 'general' && currentCategory !== previousCategory ? [question] : [...previousQuestions.slice(-2),question];
-  return {...response,category:proposed,support:{department,status,offerTicket,
+  return {...response,category:proposed,links:offerTicket?referencesFor(proposed).map(({title,url})=>({title,url})):[],support:{department,status,offerTicket,
    ...(offerTicket ? {draft:{title:ar?'طلب دعم — '+department:'Support request — '+department,
     description:canDraft?safeTicketSummary(relevantQuestions.join('\n')):''}} : {})}};
  }
@@ -101,15 +105,15 @@ export async function answer(question,docs,config={}){
   sources = retrieve(conversationQuestion,docs);
  }
  if (activeTopic && !sources.length) {
-  const needsReview = sensitiveCategory(category) || ['payments','aid','records','campus','activities'].includes(activeTopic.key);
+  const needsReview = sensitiveCategory(category) || ['payments','aid','records','campus','activities','id'].includes(activeTopic.key);
   return finish({...guidance,answer:activeTopic.guidance[ar?0:1],mode:'guidance'},needsReview?'needs-support':'try-step');
  }
  const fallback={answer:sources.map(s=>s.excerpt).join('\n\n'),sources,mode:'retrieval',category};
  const language = ar ? 'Arabic' : 'English';
  const instructions = language === 'Arabic'
-  ? 'أنت مساعد محادثة للطلاب. جاوب مباشرة وبعربي واضح على الأسئلة العامة والدراسة والبرمجة والدعم. فسّر اللهجة من السياق. في البرمجة التزم باللغة المحددة في السؤال وأعطِ مثالًا قصيرًا مكتملًا. إذا الطالب جرّب خطوة، كمّل من بعدها. لا تدّعي إنك فحصت موقعًا. حقائق الجامعة ومواعيدها من المصادر المعتمدة فقط. ميّز البيانات التجريبية. لا تطلب كلمات مرور أو رموز تحقق ولا تقدّم تشخيصًا طبيًا.'
-  : 'You are a conversational assistant for students. Answer general, study, programming, and university support questions directly. Interpret informal spelling in context. Use the programming language requested and provide a short, complete example. Move past steps already attempted. Never claim to have checked a website or accessed user data. University facts require approved sources, and demo examples must be labeled. Do not request credentials or offer medical diagnoses.';
- const reference = JSON.stringify(sources.map(source => ({...source,excerpt:source.excerpt.slice(0,750)})));
+  ? 'أنت مساعد محادثة لطلبة جامعة العلوم والتكنولوجيا الأردنية. جاوب مباشرة وبعربي واضح. ابدأ بخطوات عملية للمشكلة، واذكر اسم الشاشة أو الخيار إذا هو موثّق. إذا في أكثر من احتمال، اعطِ خطوة مناسبة لكل حالة واضحة واسأل سؤال متابعة محدد عند الحاجة. لا تكتفي بالإحالة للدعم. لا تعيد الخطوات اللي جرّبها الطالب. في البرمجة استعمل اللغة المطلوبة وأعط مثالًا قصيرًا مكتملًا. حقائق الجامعة ومواعيدها من المصادر المعتمدة فقط. لا تخترع روابط أو جهات. ميّز البيانات التجريبية ولا تدّعي إنك فحصت موقعًا أو حسابًا. لا تطلب كلمات مرور أو رموز تحقق ولا تقدّم تشخيصًا طبيًا.'
+  : 'You assist Jordan University of Science and Technology students. Start with concrete steps for the issue, including screen and option names when documented. When there are several likely causes, give a first step for each and ask one focused follow-up when needed. Do not merely refer the student to support. Move past steps already attempted. Use the programming language requested and give a short, complete example. Use only approved sources for university facts and dates. Do not invent links or offices. Label demo data and never claim to have checked a website or account. Do not request credentials or give medical diagnoses.';
+ const reference = JSON.stringify([...sources,...referencesFor(category)].map(source => ({...source,excerpt:source.excerpt.slice(0,750)})));
  const safeSteps = guidance.mode === 'guidance' ? guidance.answer : '';
  const modelHistory = history.map(turn => turn.role === 'user' ? {...turn,content:clarifyProgrammingNames(turn.content)} : turn);
  const formatInstruction = 'Return one JSON object with keys answer, category, outcome. answer is your short reply. category must be one of '+Object.keys(supportDepartments).join(', ')+'. Use student_affairs for financial and campus services, and course for issues with classes or assessments. outcome is answered, try-step (an actionable step to try), clarify (one targeted question), or needs-support (you cannot solve it, lack evidence, or staff must check it). If asked for a university-specific procedure, deadline or contact and the excerpts do not contain it, say you cannot verify it and set outcome to needs-support. Never say a ticket was sent.';
@@ -117,7 +121,7 @@ export async function answer(question,docs,config={}){
  const protectedTopic = [category,...previousQuestions.map(text => studentTopic(text)?.category || classify(text).category)].some(sensitiveCategory);
  const accept=(content,mode)=>{
   const reply=modelReply(content);
-  if (!reply || /^(?:INSUFFICIENT_SOURCE\b|أعتذر،? (?:لكنني )?لا أستطيع|عذر[ًا]*[،,]?\s+لم أتمكن من فهم|I (?:cannot|can.t) (?:help|assist))/i.test(reply.answer))return null;
+  if (!reply || /^(?:insufficient_source\b|(?:اعتذر|عذرا)[،,.]?\s*(?:لكنني\s+)?(?:لا استطيع|لم اتمكن)|i (?:cannot|can.t) (?:help|assist))/i.test(normalize(reply.answer)) || /الاداره المدرسيه|الادارة المدرسية|school administration/i.test(normalize(reply.answer)))return null;
   const uncertain=/ما بقدر اتاكد|ما بقدر احل|ما عندي (?:معلومات|وصول)|ما قدرت احل|لا أستطيع التحقق|cannot verify|unable to resolve/i.test(reply.answer);
   const validOutcome=uncertain ? 'needs-support' : ['answered','try-step','clarify','needs-support'].includes(reply.outcome) ? reply.outcome : 'answered';
   return finish({...fallback,answer:reply.answer,mode},validOutcome,reply.category);

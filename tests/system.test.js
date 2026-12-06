@@ -77,7 +77,8 @@ test('assistant recognizes implied e-learning passwords in colloquial questions'
   const response = await answer(question,[]);
   assert.equal(response.category,'account',question);
   assert.equal(response.mode,'guidance');
-  assert.match(response.answer,/الإيليرننغ/);
+  assert.match(response.answer,/التعليم الإلكتروني/);
+  assert.match(response.answer,/Microsoft/);
   assert.match(response.answer,/نسيت كلمة المرور/);
  }
  const followUp = await answer('ناسي كلمته',[],{history:[{role:'user',content:'بدي أفوت عالإيليرننغ'}]});
@@ -114,9 +115,11 @@ test('assistant proposes a valid department across university services', async (
   assert.ok(result.answer.length>20,question);
  }
 });
-test('assistant offers a reviewable categorized draft only when human help is needed', async () => {
+test('assistant offers a reviewable categorized draft after troubleshooting', async () => {
  const initial=await answer('الايليرننق معلق',[]);
- assert.equal(initial.support.offerTicket,false);
+ assert.equal(initial.support.offerTicket,true);
+ assert.equal(initial.support.status,'try-step');
+ assert.ok(initial.links.some(link=>link.url==='https://elearn.just.edu.jo'));
  const history=[{role:'user',content:'الايليرننق معلق\nكلمة المرور: do-not-copy\nبريدي test@example.com'},
   {role:'assistant',content:initial.answer}];
  const failed=await answer('جربت ولسه نفس المشكلة',[],{history});
@@ -130,6 +133,28 @@ test('assistant offers a reviewable categorized draft only when human help is ne
  const protectedDraft=await answer('بدي موعد مع المركز الصحي',[]);
  assert.equal(protectedDraft.support.offerTicket,true);
  assert.equal(protectedDraft.support.draft.description,'');
+});
+test('assistant explains both schedule pages and provides a draft on the first reply', async () => {
+ const question='لا الجدول عندي مش راضي يفتح';
+ const result=await answer(question,[],{lang:'ar',ollamaModel:'unused',fetcher:async()=>assert.fail('Known schedule issue should use official guidance')});
+ assert.equal(result.category,'schedule');
+ assert.match(result.answer,/المساقات المسجلة/);
+ assert.match(result.answer,/الكلية والقسم/);
+ assert.match(result.answer,/نافذة خاصة/);
+ assert.equal(result.support.draft.description,question);
+ assert.deepEqual(result.links.map(link=>link.url),[
+  'https://services.just.edu.jo/sturegistration','https://services.just.edu.jo/courseschedule/Default.aspx'
+ ]);
+ const followUp=await answer('جربت ولسه نفس المشكلة',[],{history:[{role:'user',content:question},{role:'assistant',content:result.answer}]});
+ assert.equal(followUp.category,'schedule');
+ assert.equal(followUp.support.status,'needs-support');
+});
+test('assistant replaces an irrelevant model refusal with steps and a draft', async () => {
+ const response=await answer('عندي مشكلة بالجدول',[],{lang:'ar',ollamaModel:'test',fetcher:async()=>Response.json({message:{content:
+  'عذراً، لكنني لا أستطيع مساعدتك في هذا. راجع الإدارة المدرسية للطلاب.'}})});
+ assert.equal(response.mode,'guidance');
+ assert.doesNotMatch(response.answer,/الإدارة المدرسية/);
+ assert.equal(response.support.draft.description,'عندي مشكلة بالجدول');
 });
 test('assistant accepts model routing for novel issues and rejects unknown departments',async()=>{
  const model=category=>({ollamaModel:'test',fetcher:async()=>Response.json({

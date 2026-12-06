@@ -1,4 +1,4 @@
-const normalize=text=>text.toLowerCase().normalize('NFKC')
+export const normalizeSupportText=text=>text.toLowerCase().normalize('NFKC')
  .replace(/[\u064b-\u065f\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
 
 // These are departments available in this portal, not external university integrations.
@@ -45,7 +45,7 @@ const resolved=/(?:^|\n)\s*(?:اه )?(?:خلص )?(?:زبط|اشتغل|انحلت
 const askingForTicket=/بدي.{0,15}(?:طلب|شكوي)|ابعت.{0,15}(?:طلب|شكوي)|افتح.{0,10}طلب|ارفع.{0,10}طلب|اي قسم|ايا قسم|انهي قسم|(?:شو|ايش).{0,12}(?:القسم|قسم)|(?:open|submit|send).{0,14}(?:ticket|request)|which department/;
 
 export function studentTopic(question){
- const input=normalize(question);
+ const input=normalizeSupportText(question);
  const match=topics.find(([, ,pattern])=>pattern.test(input));
  if(!match)return null;
  const [category,key,,guidance]=match;
@@ -53,7 +53,7 @@ export function studentTopic(question){
 }
 
 export function supportOutcome(question){
- const input=normalize(question);
+ const input=normalizeSupportText(question);
  if(resolved.test(input))return 'resolved';
  if(unresolved.test(input)||askingForTicket.test(input))return 'needs-support';
  return null;
@@ -61,7 +61,7 @@ export function supportOutcome(question){
 
 export function safeTicketSummary(text){
  return text.split('\n')
-  .filter(line=>!/(?:كلمه المرور|باس.?ورد|password|passcode|رمز التحقق|verification code|OTP).{0,10}(?:[:=]|\b(?:is|was)\b|\s(?:هو|هي)\s)|(?:رقمي الجامعي|student id|بطاقتي البنكيه|card number)\s*[:=]/i.test(normalize(line)))
+  .filter(line=>!/(?:كلمه المرور|باس.?ورد|password|passcode|رمز التحقق|verification code|OTP).{0,10}(?:[:=]|\b(?:is|was)\b|\s(?:هو|هي)\s)|(?:رقمي الجامعي|student id|بطاقتي البنكيه|card number)\s*[:=]/i.test(normalizeSupportText(line)))
   .join('\n').replace(/\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b/g,'[بيانات خاصة]')
   .replace(/(?:\p{Nd}[\s-]*){6,}/gu,'[رقم محذوف]').trim().slice(0,700);
 }

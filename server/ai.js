@@ -1,5 +1,6 @@
 import {asksTiming,interpretSupportTurn,mentionsLearning,supportGuidance} from './assistant-guidance.js';
 import {justReferences} from './just-guides.js';
+import {findJustCase} from './just-cases.js';
 import {safeTicketSummary,studentTopic,supportDepartments,supportOutcome} from './student-support.js';
 
 export const categories={
@@ -69,36 +70,48 @@ export async function answer(question,docs,config={}){
  const previousReply = history.findLast(turn => turn.role === 'assistant')?.content || '';
  const conversationQuestion = [...previousQuestions,question].join('\n');
  const interpreted = interpretSupportTurn(question,previousQuestions.join('\n'),previousReply);
+ const knownCase = findJustCase(question);
+ const previousCase = previousQuestions.toReversed().map(findJustCase).find(Boolean);
  const topic = studentTopic(question);
  const previousTopic = previousQuestions.toReversed().map(studentTopic).find(Boolean);
- const currentCategory = interpreted?.category || topic?.category || classify(question).category;
+ const currentCategory = knownCase?.category || interpreted?.category || topic?.category || classify(question).category;
  const previousCategory = previousQuestions.toReversed()
-  .map(text => interpretSupportTurn(text)?.category || studentTopic(text)?.category || classify(text).category).find(category => category !== 'general');
+  .map(text => {
+   const match=findJustCase(text);
+   const inferred=interpretSupportTurn(text)?.category || studentTopic(text)?.category || classify(text).category;
+   return match?.category || (inferred==='general'?null:inferred);
+  }).find(Boolean);
  const nonSupportQuestion = /\b(?:cplusplus|javascript|python)\b|C\s*\+\s*\+|سي\s*بلس\s*بلس|اشرح.{0,30}(?:الفرق|معنى)|\bexplain (?:the difference|how)\b/i.test(question);
- const category = currentCategory === 'general' && !nonSupportQuestion ? previousCategory || 'general' : currentCategory;
+ const category = currentCategory === 'general' && !knownCase && !nonSupportQuestion ? previousCategory || 'general' : currentCategory;
  const ar = config.lang === 'ar' || (config.lang !== 'en' && /\p{Script=Arabic}/u.test(conversationQuestion));
  const explicitOutcome = supportOutcome(question);
  const handoffStep = ['missingLink','privateWindowFailed','scheduleRetry','allSectionsFull','timing'].includes(interpreted?.step);
  const sensitiveCategory = key => ['medical','mental_health'].includes(key);
  const guidance = supportGuidance(conversationQuestion,category,config.lang,question,interpreted?.step);
  const activeTopic = topic || (explicitOutcome === 'needs-support' && previousTopic?.category===category ? previousTopic : null);
+ const referenceCase = knownCase || (explicitOutcome==='needs-support' && previousCase?.category===category ? previousCase : null);
  const referencesFor = key => justReferences({category:key,topic:activeTopic?.category===key?activeTopic.key:undefined,
   step:interpreted?.step,learning:mentionsLearning(currentCategory==='general'||currentCategory===previousCategory?conversationQuestion:question),
-  timing:asksTiming(currentCategory==='general'?conversationQuestion:question),lang:ar?'ar':'en'});
+  timing:asksTiming(currentCategory==='general'?conversationQuestion:question),lang:ar?'ar':'en',
+  caseSources:referenceCase?.category===key?referenceCase.sources:undefined});
 
  function finish(response, outcome, modelCategory){
-  const proposed = category === 'general' && !nonSupportQuestion && Object.hasOwn(supportDepartments,modelCategory) ? modelCategory : category;
+  const proposed = category === 'general' && !knownCase && !nonSupportQuestion && Object.hasOwn(supportDepartments,modelCategory) ? modelCategory : category;
   const department=supportDepartments[proposed][ar?0:1];
   const status = explicitOutcome || outcome;
   const offerTicket = status !== 'resolved';
   const canDraft = offerTicket && !sensitiveCategory(proposed);
-  const relevantQuestions = currentCategory !== 'general' && currentCategory !== previousCategory ? [question] : [...previousQuestions.slice(-2),question];
+  const relevantQuestions = (knownCase || currentCategory !== 'general') && currentCategory !== previousCategory ? [question] : [...previousQuestions.slice(-2),question];
   return {...response,category:proposed,links:offerTicket?referencesFor(proposed).map(({title,url})=>({title,url})):[],support:{department,status,offerTicket,
    ...(offerTicket ? {draft:{title:ar?'طلب دعم — '+department:'Support request — '+department,
     description:canDraft?safeTicketSummary(relevantQuestions.join('\n')):''}} : {})}};
  }
 
  if (explicitOutcome==='resolved') return finish({answer:ar?'تمام، منيح إنها زبطت. إذا صار معك إشي ثاني احكيلي.':'Glad it worked. Let me know if anything else comes up.',sources:[],mode:'guidance'},'resolved');
+ if (knownCase) return finish({answer:knownCase.answer[ar?'ar':'en'],sources:[],mode:'guidance'},'try-step');
+ if (referenceCase && !interpreted?.step) return finish({answer:ar
+  ? 'بما إن الخطوة الأولى ما نفعت، افتح نفس الخدمة من الرابط الرسمي تحت الرد. شوف إذا المشكلة إن الخيار مش ظاهر، أو ظهر خطأ، أو الطلب لسه قيد المراجعة. إذا بدها متابعة من القسم، اذكر أي حالة ظهرت وشو جرّبت بالطلب.'
+  : 'Since the first step did not work, reopen the service from its official link below. Check whether an option is missing, there is an error, or the request is pending. If the department needs to check, include what you saw and tried in the ticket.',sources:[],mode:'guidance'},'needs-support');
  if (interpreted?.step) return finish(guidance,handoffStep?'needs-support':'try-step');
  let sources = retrieve(question,docs);
  if (!sources.length && currentCategory === 'general' && previousQuestions.length) {

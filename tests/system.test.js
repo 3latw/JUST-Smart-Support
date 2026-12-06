@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {createApp} from '../server/app.js';
 import {classify,retrieve,smartClassify,smartDraft,answer} from '../server/ai.js';
 import {checkPassword,hashPassword} from '../server/security.js';
+import {findJustCase,justCaseCount} from '../server/just-cases.js';
 test('passwords salted, verified, and wrong password rejected',()=>{const hash=hashPassword('test-password');assert.notEqual(hash,hashPassword('test-password'));assert.equal(checkPassword('test-password',hash),true);assert.equal(checkPassword('wrong',hash),false)});
 test('Arabic and English classifier and safe empty knowledge',()=>{assert.equal(classify('مشكلة تسجيل مادة').category,'registration');assert.equal(classify('urgent login problem').priority,'high');assert.equal(classify('mental counseling').category,'mental_health');assert.deepEqual(retrieve('unrelated',[]),[])});
 test('assistant provides troubleshooting without matching documents and separates demo facts', async () => {
@@ -155,6 +156,35 @@ test('assistant replaces an irrelevant model refusal with steps and a draft', as
  assert.equal(response.mode,'guidance');
  assert.doesNotMatch(response.answer,/الإدارة المدرسية/);
  assert.equal(response.support.draft.description,'عندي مشكلة بالجدول');
+});
+test('bundled university cases recognize dialect, keep official links, and work without Ollama',async()=>{
+ assert.ok(justCaseCount>=40);
+ const questions=[
+  ['بدي أحوّل تخصصي وين أقدم؟','registration',/تغيير التخصص/,'ID=867'],
+  ['كيف أطلع إثبات إني طالب؟','registration',/طلب الوثائق/,'/stuservices'],
+  ['كيف أعرف رقم سطر المادة؟','registration',/الخطة الاسترشادية/,'CoursesRegistration.pdf'],
+  ['صورة هويتي رفضوها، شو أعمل؟','student_affairs',/الصور الشخصية/,'idcards.aspx'],
+  ['فاتني الامتحان و معي عذر','course',/الامتحان التكميلي/,'Student-Regulations.aspx'],
+  ['كيف أجدد استعارة الكتاب؟','student_affairs',/خدمة التجديد/,'/library/'],
+  ['غيرت تلفوني والمصادقة مش راضية تشتغل','account',/وسائل التحقق/,'/cic/Pages/Services.aspx'],
+  ['وين أقدّم شكوى على خدمة؟','general',/الاستعلام/,'complaintsandsuggestions'],
+  ['how do I find the exam schedule?','schedule',/course code/,'CourseExams.aspx']
+ ];
+ for (const [question,category,expected,reference] of questions) {
+  const result=await answer(question,[],{ollamaModel:'unused',fetcher:async()=>assert.fail('Bundled case should answer directly')});
+  assert.equal(result.category,category,question);
+  assert.match(result.answer,expected,question);
+  assert.ok(result.links.some(({url})=>url.includes(reference)),question);
+  assert.equal(result.support.draft.description,question);
+ }
+ assert.equal(findJustCase('explain comment syntax in JavaScript'),null);
+ const question='بدي أحول تخصصي';
+ const first=await answer(question,[]);
+ const follow=await answer('جربت ولسه نفس المشكلة',[],{history:[{role:'user',content:question},{role:'assistant',content:first.answer}]});
+ assert.equal(follow.category,'registration');
+ assert.equal(follow.support.status,'needs-support');
+ assert.ok(follow.links.some(({url})=>url.includes('ID=867')));
+ assert.match(follow.support.draft.description,/أحول تخصصي/);
 });
 test('assistant accepts model routing for novel issues and rejects unknown departments',async()=>{
  const model=category=>({ollamaModel:'test',fetcher:async()=>Response.json({

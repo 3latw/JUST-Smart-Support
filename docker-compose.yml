@@ -1,5 +1,6 @@
 services:
   app:
+    image: just-support:gp2
     build: .
     ports:
       - "127.0.0.1:3000:3000"

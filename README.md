@@ -52,7 +52,41 @@ Docker local demo:
 
 The demo binds host port 3000 to loopback. The default service stores data in a named SQLite volume.
 
-For PostgreSQL use a new database and configure DATABASE_URL, then run the application. The GitHub Actions workflow includes PostgreSQL integration, SQLite/Poppler PDF extraction, and a Docker build/start smoke test.
+### PostgreSQL demo
+
+Use the PostgreSQL Compose file from the repository root to run the application and PostgreSQL together.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.postgres.yml up --build
+```
+
+Open http://127.0.0.1:3000 and use the demo accounts above. PostgreSQL is available to the application on the Compose network. The database uses its own named volume and starts with separate demo data. Stop the stack with `docker compose -f docker-compose.yml -f docker-compose.postgres.yml down` to keep that data for the next run.
+
+### Download the tested Docker image
+
+1. Open **Actions → Test support system** and select the successful push run for the commit you want. The SQLite and PostgreSQL jobs must pass before the Docker job builds and checks the image against both configurations.
+2. Download the `just-smart-support-<commit>-<attempt>` artifact and extract its ZIP. Load the `linux/amd64` image from the extracted archive.
+
+   ```sh
+   docker image load -i just-smart-support-linux-amd64.tar.gz
+   ```
+
+3. From the same repository revision, run `docker compose up --no-build` for SQLite or `docker compose -f docker-compose.yml -f docker-compose.postgres.yml up --no-build` for PostgreSQL. Open http://127.0.0.1:3000.
+
+GitHub Actions retains the artifact according to the repository setting. Keep a copy of the archive and the link to the run for submission.
+
+## GP2 changes from REPORT 1
+
+| Area | GP2 implementation and reason |
+| --- | --- |
+| Authentication | The API creates expiring server-side sessions and sends an `HttpOnly` cookie. Sessions can be revoked on logout. Passwords are hashed with salted scrypt. REPORT 1 specified JWT and bcrypt. |
+| Access to tickets | Students see their own tickets. General administrators handle non-sensitive tickets, and medical or counseling staff handle tickets assigned to their own department. This limits access to sensitive requests. The status flow remains `open`, `in_progress`, and `closed`. |
+| Database and runtime | PostgreSQL is supported and exercised in CI. SQLite provides a local demo that runs without a separate database service. The API uses Node.js HTTP and the web client uses HTML, CSS, and JavaScript. Use the routes in `server/app.js` when updating the GP1 API table. |
+| Student support | The web app adds attachments, in-app notifications, and searchable guidance. Local retrieval works without a model. Optional AI features use existing models with human review of classifications and reply drafts. |
+
+For the GP2 demo, register or sign in as a student, create a regular ticket, reply and change its status as an administrator, then return to the student view to confirm the update. Create a medical demo ticket and check that it appears for medical staff while general administrators cannot view it. Use synthetic data when recording evidence.
+
+Hardware and service limitations include model-dependent response time, optional live email that requires a configured provider, and no text extraction from scanned PDFs without OCR. The CI run covers automated scenarios and container startup. Record browser demo results separately with the submitted commit.
 
 ## Production configuration
 
@@ -76,5 +110,3 @@ For PostgreSQL use a new database and configure DATABASE_URL, then run the appli
 ## Test scope
 
 Local automated HTTP integration tests include account verification, privilege escalation prevention, ticket ownership and department privacy, attachments, reply and status flow, rating, notifications, source retrieval, appointments and reset. Browser smoke tests cover student sign-in, Arabic ticket creation, auto-suggestion, admin reply and English language switching. Live external AI/email service requires configured credentials; CI helps catch regressions, but is not a substitute for production security review.
-
-

@@ -41,14 +41,36 @@ jobs:
           TEST_DATABASE_URL: postgresql://test:test_only_password@localhost:5432/just_test
 
   docker:
+    needs: [sqlite, postgres]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t just-support:test .
-      - run: |
-          docker run -d --name just-support-test -p 127.0.0.1:3000:3000 -e DEMO_MODE=true just-support:test
+      - name: Build the submission image
+        run: docker build --platform linux/amd64 -t just-support:gp2 .
+      - name: Check the SQLite demo
+        run: |
+          docker compose up -d --no-build
           curl --fail --retry 15 --retry-delay 1 --retry-all-errors --connect-timeout 2 http://127.0.0.1:3000/api/config
           curl --fail http://127.0.0.1:3000/
-      - if: always()
-        run: docker logs just-support-test || true
-
+      - name: Check the PostgreSQL demo
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d --no-build
+          curl --fail --retry 15 --retry-delay 1 --retry-all-errors --connect-timeout 2 http://127.0.0.1:3000/api/config
+          curl --fail http://127.0.0.1:3000/
+          docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec -T postgres psql -U support_demo -d just_support -tAc 'SELECT COUNT(*) > 0 FROM users' | grep -qx t
+        shell: bash
+      - name: Export the tested image
+        if: github.event_name == 'push'
+        shell: bash
+        run: docker image save just-support:gp2 | gzip -1 > just-smart-support-linux-amd64.tar.gz
+      - name: Upload the submission image
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: just-smart-support-${{ github.sha }}-${{ github.run_attempt }}
+          path: just-smart-support-linux-amd64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+      - name: Print container logs
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.postgres.yml logs --no-color
